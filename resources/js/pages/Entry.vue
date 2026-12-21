@@ -1,11 +1,12 @@
 <script setup>
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ArrowRight, ArrowLeft, Wallet, CalendarDays, ChartNoAxesCombined, Landmark, PieChart } from 'lucide-vue-next';
 import BrandMark from '../components/BrandMark.vue';
 import RupiahInput from '../components/RupiahInput.vue';
 import { useFinance } from '../store';
-import { categories, money, isoToday } from '../services/finance';
+import { categories, accountProviders, money, isoToday } from '../services/finance';
+const providerGroups = computed(() => [...new Set(accountProviders.map(p => p.group))]);
 
 const s = useFinance();
 const router = useRouter();
@@ -23,7 +24,15 @@ const passwordConfirmation = ref('');
 const payday = ref(25);
 
 const account = ref('Bank BCA');
+const provider = ref('Bank BCA');
 const accountType = ref('Bank');
+function selectOnboardingProvider(event) {
+  const chosen = accountProviders.find(p => p.name === event.target.value);
+  if (!chosen) return;
+  provider.value = chosen.name;
+  accountType.value = chosen.type;
+  account.value = chosen.name;
+}
 const opening = ref(0);
 const income = ref(0);
 const allocation = ref(Object.fromEntries(categories.map(c => [c.key, 0])));
@@ -211,7 +220,15 @@ async function skipSetup() {
         <div class="entry-art compact"><component :is="[Landmark, PieChart][step]" :size="38"/></div>
         <form class="entry-form" @submit.prevent="nextSetup">
           <template v-if="step === 0">
-            <label>Nama Akun<input v-model="account" required placeholder="Contoh: Bank BCA / Tunai" :disabled="busy"/></label>
+            <label>Pilih Bank / E-Wallet
+              <select :value="provider" :disabled="busy" @change="selectOnboardingProvider">
+                <option value="">-- Pilih Bank Indonesia, E-Wallet, atau PayPal --</option>
+                <optgroup v-for="grp in providerGroups" :key="grp" :label="grp">
+                  <option v-for="p in accountProviders.filter(x => x.group === grp)" :key="p.name" :value="p.name">{{ p.name }}</option>
+                </optgroup>
+              </select>
+            </label>
+            <label>Nama Akun<input v-model="account" required placeholder="Contoh: Bank BCA / DANA / PayPal" :disabled="busy"/></label>
             <label>Jenis Akun<select v-model="accountType" :disabled="busy"><option>Bank</option><option>E-wallet</option><option>Cash</option></select></label>
             <label>Saldo Awal (Rp)<RupiahInput v-model="opening" :min="0" required :disabled="busy" @invalid="invalidRupiah=$event"/></label>
           </template>

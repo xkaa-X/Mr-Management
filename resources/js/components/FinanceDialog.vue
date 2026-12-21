@@ -5,7 +5,8 @@ import { useFinance } from '../store';
 import CsvImport from './CsvImport.vue';
 import LiveCsvImport from './LiveCsvImport.vue';
 import RupiahInput from './RupiahInput.vue';
-import { categories, money, isoToday } from '../services/finance';
+import { categories, accountProviders, money, isoToday } from '../services/finance';
+const providerGroups = computed(() => [...new Set(accountProviders.map(p => p.group))]);
 const s=useFinance(), form=reactive({}), error=ref(''), dialog=ref(null), busy=ref(false), invalidRupiah=ref('');
 let previousFocus=null;
 const titles={detail:'Detail transaksi',imagePreview:'Foto wishlist',goalEdit:'Ubah wishlist',import:'Impor transaksi CSV',transaction:'Catatan transaksi',bill:'Tambah tagihan',goal:'Tambah wishlist',contribution:'Tambah kontribusi',account:'Tambah akun',budget:'Atur pembagian keuangan',pay:'Konfirmasi pembayaran',delete:'Hapus transaksi',profile:'Ubah profil',apply:'Terapkan simulasi'};
@@ -17,7 +18,7 @@ watch(()=>s.modal, async value=>{
     transaction:{name:'',type:'expense',status:'confirmed',amount:'',category:'needs',date: s.liveMode && (isoToday()<s.activePeriod.start || isoToday()>s.activePeriod.end) ? s.activePeriod.start : isoToday(),accountId:s.accounts[0]?.id||'',account:s.accounts[0]?.name||'',counterAccountId:s.accounts[1]?.id||'',toAccount:s.accounts[1]?.name||'',originalId:''},
     bill:{name:'',amount:'',category:'needs',due:isoToday(),frequency:'monthly',accountId:s.accounts[0]?.id||'',account:s.accounts[0]?.name||''},
     goal:{name:'',target:'',date:isoToday()}, goalEdit:{...(s.selected||{})},
-    contribution:{amount:'',accountId:s.accounts[0]?.id||'',account:s.accounts[0]?.name||''}, account:{name:'',type:'Bank',suffix:'',opening:0},
+    contribution:{amount:'',accountId:s.accounts[0]?.id||'',account:s.accounts[0]?.name||''}, account:{provider:'',name:'',type:'Bank',suffix:'',opening:0},
     budget:{...s.allocations}, profile:{...s.profile}, apply:{...(s.selected||{})},
   };
   Object.assign(form,defaults[value]||{},value==='transaction' && s.selected ? s.selected : {});
@@ -93,6 +94,15 @@ async function submitForm() {
     s.close();s.notify('Profil diperbarui');
   }
 }
+function selectProvider(event) {
+  const chosen = accountProviders.find(p => p.name === event.target.value);
+  if (!chosen) return;
+  form.provider = chosen.name;
+  form.type = chosen.type;
+  if (!form.name || accountProviders.some(p => p.name === form.name)) {
+    form.name = chosen.name;
+  }
+}
 function onGoalImage(e) {
   error.value='';
   const file = e.target.files?.[0];
@@ -133,7 +143,10 @@ function trap(e) {
             <label>Akun<select v-model="form.accountId"><option v-for="a in s.accounts" :key="a.id" :value="a.id">{{a.name}} · {{a.type}}{{a.suffix?' •••• '+a.suffix:''}}</option></select></label>
             <label>Status<select v-model="form.status"><option value="confirmed">Terkonfirmasi</option><option value="pending">Menunggu</option><option value="cancelled">Dibatalkan</option></select></label>
             <label v-if="form.type==='expense'">Kategori<select v-model="form.category"><option v-for="c in categories" :key="c.key" :value="c.key">{{c.label}}</option></select></label>
-            <label v-if="form.type==='transfer'">Akun tujuan<select v-model="form.counterAccountId" :disabled="s.liveMode && !!s.selected"><option v-for="a in s.accounts" :key="a.id" :value="a.id">{{a.name}} · {{a.type}}{{a.suffix?' •••• '+a.suffix:''}}</option></select></label>
+            <label v-if="form.type==='transfer'">Akun tujuan
+              <select v-model="form.counterAccountId" :disabled="s.liveMode && !!s.selected"><option v-for="a in s.accounts" :key="a.id" :value="a.id">{{a.name}} · {{a.type}}{{a.suffix?' •••• '+a.suffix:''}}</option></select>
+              <button v-if="!(s.liveMode && !!s.selected)" type="button" class="button small secondary" @click="s.open('account')">+ Tambah akun tujuan baru (Bank / E-Wallet / PayPal)</button>
+            </label>
             <label v-if="form.type==='refund'">Transaksi asal<select v-model="form.originalId" required><option value="">Pilih transaksi</option><option v-for="t in s.transactions.filter(t=>t.type==='expense')" :key="t.id" :value="t.id">{{t.name}} · {{money(t.amount)}}</option></select></label>
           </template>
           <template v-else-if="s.modal==='bill'">
@@ -157,7 +170,15 @@ function trap(e) {
             <label v-if="s.accounts.length">Akun sumber dana<select v-model="form.accountId"><option v-for="a in s.accounts" :key="a.id" :value="a.id">{{a.name}} · {{a.type}}{{a.suffix?' •••• '+a.suffix:''}}</option></select></label>
           </template>
           <template v-else-if="s.modal==='account'">
-            <label>Nama akun<input v-model="form.name" required placeholder="Contoh: Tunai"/></label>
+            <label>Pilih Bank / E-Wallet
+              <select :value="form.provider" @change="selectProvider">
+                <option value="">-- Pilih Bank Indonesia, E-Wallet, atau PayPal --</option>
+                <optgroup v-for="grp in providerGroups" :key="grp" :label="grp">
+                  <option v-for="p in accountProviders.filter(x=>x.group===grp)" :key="p.name" :value="p.name">{{p.name}}</option>
+                </optgroup>
+              </select>
+            </label>
+            <label>Nama akun<input v-model="form.name" required placeholder="Contoh: Bank BCA / DANA / PayPal"/></label>
             <label>Jenis akun<select v-model="form.type"><option>Bank</option><option>E-wallet</option><option>Cash</option></select></label>
             <div class="form-row"><label>4 digit akhir (opsional)<input v-model="form.suffix" maxlength="4" pattern="[0-9]{4}" inputmode="numeric"/></label><label>Saldo awal (Rp)<RupiahInput v-model="form.opening" :min="0" required @invalid="invalidRupiah=$event"/></label></div>
           </template>

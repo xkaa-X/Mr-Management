@@ -2,7 +2,7 @@ import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createPinia, setActivePinia } from 'pinia';
 import { useFinance } from '../../resources/js/store.js';
-import { periodFor, money, shiftDate, formatDots, parseDots, parseRupiahStrict } from '../../resources/js/services/finance.js';
+import { periodFor, money, shiftDate, formatDots, parseDots, parseRupiahStrict, accountProviders } from '../../resources/js/services/finance.js';
 import { parseCsv, fingerprint, buildTransactionsCsv } from '../../resources/js/services/csv.js';
 let store;
 function fresh() { setActivePinia(createPinia()); store=useFinance(); return store; }
@@ -20,7 +20,12 @@ test('rupiah is formatted without decimals',()=>{
   assert.equal(parseDots('150.000'),150000);
   assert.equal(parseRupiahStrict('-1000').ok, false);
   assert.equal(parseRupiahStrict('150.000').value, 150000);
+  assert.equal(parseRupiahStrict('150.00').value, 15000);
   assert.equal(parseRupiahStrict('150,5').ok, false);
+  assert.ok(accountProviders.some(p => p.name === 'Bank BCA'));
+  assert.ok(accountProviders.some(p => p.name === 'DANA'));
+  assert.ok(accountProviders.some(p => p.name === 'ShopeePay'));
+  assert.ok(accountProviders.some(p => p.name === 'PayPal'));
 });
 test('CSV export includes UTF-8 BOM, sanitizes formulas, and preserves rows', () => {
   const csv = buildTransactionsCsv([

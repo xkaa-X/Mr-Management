@@ -16,14 +16,116 @@ export const parseDots = value => {
     const digits = String(value ?? '').replace(/\D/g, '');
     return digits ? Number(digits) : 0;
 };
+export const accountProviders = [
+    // Bank Nasional & BUMN / Swasta Indonesia
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank BCA' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank BRI' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank Mandiri' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank BNI' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank Syariah Indonesia (BSI)' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank BTN' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'CIMB Niaga' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank Danamon' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank Permata' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'OCBC Indonesia' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank Panin' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Maybank Indonesia' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank Mega' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank Mega Syariah' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'KB Bank (Bukopin)' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank Sinarmas' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank Muamalat' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank BCA Syariah' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank BTPN / Jenius' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank DBS Indonesia' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'HSBC Indonesia' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'UOB Indonesia' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Standard Chartered Indonesia' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank Mayapada' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank Artha Graha' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank Ina Perdana' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank Sahabat Sampoerna' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank Ganesha' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank Victoria' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Nobu Bank' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank Mestika' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank Maspion' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank Woori Saudara' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank Shinhan Indonesia' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank Hana Indonesia' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank IBK Indonesia' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank JTrust Indonesia' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank Bumi Arta' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank Index Selindo' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank Capital Indonesia' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank Oke Indonesia' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank MNC Internasional' },
+    { group: 'Bank Indonesia', type: 'Bank', name: 'Bank Amar Indonesia' },
+    // Bank Digital Indonesia
+    { group: 'Bank Digital Indonesia', type: 'Bank', name: 'SeaBank Indonesia' },
+    { group: 'Bank Digital Indonesia', type: 'Bank', name: 'Bank Jago' },
+    { group: 'Bank Digital Indonesia', type: 'Bank', name: 'blu by BCA Digital' },
+    { group: 'Bank Digital Indonesia', type: 'Bank', name: 'Bank Neo Commerce (BNC)' },
+    { group: 'Bank Digital Indonesia', type: 'Bank', name: 'Allo Bank' },
+    { group: 'Bank Digital Indonesia', type: 'Bank', name: 'Bank Raya Indonesia' },
+    { group: 'Bank Digital Indonesia', type: 'Bank', name: 'Bank Aladin Syariah' },
+    { group: 'Bank Digital Indonesia', type: 'Bank', name: 'Krom Bank Indonesia' },
+    { group: 'Bank Digital Indonesia', type: 'Bank', name: 'Superbank' },
+    { group: 'Bank Digital Indonesia', type: 'Bank', name: 'HIBANK' },
+    // Bank Pembangunan Daerah (BPD) Indonesia
+    { group: 'Bank Daerah (BPD)', type: 'Bank', name: 'Bank DKI' },
+    { group: 'Bank Daerah (BPD)', type: 'Bank', name: 'Bank BJB' },
+    { group: 'Bank Daerah (BPD)', type: 'Bank', name: 'Bank BJB Syariah' },
+    { group: 'Bank Daerah (BPD)', type: 'Bank', name: 'Bank Jateng' },
+    { group: 'Bank Daerah (BPD)', type: 'Bank', name: 'Bank Jatim' },
+    { group: 'Bank Daerah (BPD)', type: 'Bank', name: 'Bank BPD DIY' },
+    { group: 'Bank Daerah (BPD)', type: 'Bank', name: 'Bank BPD Bali' },
+    { group: 'Bank Daerah (BPD)', type: 'Bank', name: 'Bank Aceh Syariah' },
+    { group: 'Bank Daerah (BPD)', type: 'Bank', name: 'Bank Sumut' },
+    { group: 'Bank Daerah (BPD)', type: 'Bank', name: 'Bank Nagari (Sumbar)' },
+    { group: 'Bank Daerah (BPD)', type: 'Bank', name: 'Bank Riau Kepri Syariah' },
+    { group: 'Bank Daerah (BPD)', type: 'Bank', name: 'Bank Jambi' },
+    { group: 'Bank Daerah (BPD)', type: 'Bank', name: 'Bank Sumsel Babel' },
+    { group: 'Bank Daerah (BPD)', type: 'Bank', name: 'Bank Bengkulu' },
+    { group: 'Bank Daerah (BPD)', type: 'Bank', name: 'Bank Lampung' },
+    { group: 'Bank Daerah (BPD)', type: 'Bank', name: 'Bank Banten' },
+    { group: 'Bank Daerah (BPD)', type: 'Bank', name: 'Bank Kalbar' },
+    { group: 'Bank Daerah (BPD)', type: 'Bank', name: 'Bank Kalteng' },
+    { group: 'Bank Daerah (BPD)', type: 'Bank', name: 'Bank Kalsel' },
+    { group: 'Bank Daerah (BPD)', type: 'Bank', name: 'Bank Kaltimtara' },
+    { group: 'Bank Daerah (BPD)', type: 'Bank', name: 'Bank Sulselbar' },
+    { group: 'Bank Daerah (BPD)', type: 'Bank', name: 'Bank SulutGo' },
+    { group: 'Bank Daerah (BPD)', type: 'Bank', name: 'Bank Sulteng' },
+    { group: 'Bank Daerah (BPD)', type: 'Bank', name: 'Bank Sultra' },
+    { group: 'Bank Daerah (BPD)', type: 'Bank', name: 'Bank NTB Syariah' },
+    { group: 'Bank Daerah (BPD)', type: 'Bank', name: 'Bank NTT' },
+    { group: 'Bank Daerah (BPD)', type: 'Bank', name: 'Bank Maluku Malut' },
+    { group: 'Bank Daerah (BPD)', type: 'Bank', name: 'Bank Papua' },
+    // E-Wallet Indonesia
+    { group: 'E-Wallet Indonesia', type: 'E-wallet', name: 'DANA' },
+    { group: 'E-Wallet Indonesia', type: 'E-wallet', name: 'GoPay' },
+    { group: 'E-Wallet Indonesia', type: 'E-wallet', name: 'OVO' },
+    { group: 'E-Wallet Indonesia', type: 'E-wallet', name: 'ShopeePay' },
+    { group: 'E-Wallet Indonesia', type: 'E-wallet', name: 'LinkAja' },
+    { group: 'E-Wallet Indonesia', type: 'E-wallet', name: 'AstraPay' },
+    { group: 'E-Wallet Indonesia', type: 'E-wallet', name: 'i.saku' },
+    { group: 'E-Wallet Indonesia', type: 'E-wallet', name: 'Sakuku' },
+    { group: 'E-Wallet Indonesia', type: 'E-wallet', name: 'DOKU' },
+    { group: 'E-Wallet Indonesia', type: 'E-wallet', name: 'MotionPay' },
+    // E-Wallet Internasional
+    { group: 'E-Wallet Internasional', type: 'E-wallet', name: 'PayPal' },
+    // Tunai
+    { group: 'Tunai', type: 'Cash', name: 'Tunai' },
+];
 export function parseRupiahStrict(raw) {
     const text = String(raw ?? '').trim();
     if (text === '') return { ok: true, value: '' };
     if (text.includes('-')) return { ok: false, error: 'Nominal tidak boleh negatif.' };
-    if (text.includes(',') || /\.\d{1,2}$/.test(text.replace(/\.\d{3}/g, ''))) {
+    if (text.includes(',')) {
         return { ok: false, error: 'Gunakan bilangan bulat rupiah tanpa desimal.' };
     }
     const stripped = text.replace(/\./g, '');
+    if (stripped === '') return { ok: true, value: '' };
     if (!/^\d+$/.test(stripped)) {
         return { ok: false, error: 'Masukkan hanya angka rupiah yang valid.' };
     }

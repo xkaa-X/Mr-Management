@@ -292,7 +292,7 @@ export const liveActions = {
         }), 'Kontribusi tabungan & transaksi dicatat');
     },
     saveAccount(row) {
-        return this.mutate(()=>api.createAccount({ name:row.name,type:row.type.toLowerCase(),masked_number:row.suffix || null,opening_balance:row.opening }),'Akun ditambahkan');
+        return this.mutate(()=>api.createAccount({ name:row.name, type:row.type.toLowerCase(), provider_name:row.provider || null, masked_number:row.suffix || null, opening_balance:row.opening }),'Akun ditambahkan');
     },
     saveAllocations(alloc) {
         const rows=categories.map(c=>{
