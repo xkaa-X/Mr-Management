@@ -111,7 +111,7 @@ onUnmounted(()=>{ window.removeEventListener('keydown',keyHandler); document.rem
       </header>
       <main class="content">
         <RouterView v-if="!store.liveMode || route.path!=='/welcome'" v-slot="{ Component }">
-          <Transition name="page-fade" mode="out-in">
+          <Transition name="page-fade">
             <component :is="Component" :key="route.fullPath"/>
           </Transition>
         </RouterView>

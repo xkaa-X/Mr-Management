@@ -4,7 +4,7 @@ import { createRouter, createWebHashHistory } from 'vue-router';
 import App from './App.vue';
 import Dashboard from './pages/Dashboard.vue';
 import Entry from './pages/Entry.vue';
-const Workspace = () => import('./pages/Workspace.vue');
+import Workspace from './pages/Workspace.vue';
 import '../css/app.css';
 const router = createRouter({
     history: createWebHashHistory(),
