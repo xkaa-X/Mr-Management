@@ -1,0 +1,178 @@
+<script setup>
+import { computed, ref, watch } from 'vue';
+import { House, Heart, PiggyBank, Shield, Plus, CalendarDays, ChevronLeft, ChevronRight, ReceiptText, Wallet, Landmark, Smartphone, Laptop, Target, SlidersHorizontal, CheckCircle2, ArrowRight, ArrowUpRight, Settings, UserRound, Sun, Moon, ChartNoAxesCombined, CircleDollarSign, Banknote, ArrowLeftRight, Search, Pencil } from 'lucide-vue-next';
+import { useFinance } from '../store';
+import { categories, money, dateLabel, isoToday, shiftDate } from '../services/finance';
+const props=defineProps({page:String}), s=useFinance();
+const icons={needs:House,wants:Heart,savings:PiggyBank,reserve:Shield};
+const titles={
+ budget:['Pembagian Keuangan','Atur alokasi pendapatan sesuai prioritasmu.'],
+ calendar:['Financial Calendar','Lihat jadwal tagihan dan aktivitas keuanganmu.'],
+ transactions:['Catatan Transaksi','Pantau setiap pemasukan dan pengeluaranmu.'],
+ wishlist:['Wishlist','Pantau tujuan tabungan dan setiap progresnya.'],
+ simulator:['Budget Simulator','Coba berbagai skenario tanpa mengubah anggaranmu.'],
+ accounts:['My Accounts','Kelola akun dan saldo yang kamu catat secara manual.'],
+ settings:['Pengaturan','Kelola profil dan preferensi tampilan.'],
+ reports:['Laporan Keuangan','Jelajahi pengeluaran berdasarkan kategori pada periode ini.'],
+};
+const filter=ref('all'), query=ref('');
+const txs=computed(()=>[...s.periodTransactions].filter(t=>(filter.value==='all'||t.type===filter.value)&&t.name.toLowerCase().includes(query.value.toLowerCase())).sort((a,b)=>b.date.localeCompare(a.date)));
+watch(()=>props.page,()=>{filter.value='all';query.value='';});
+const simIncome=ref(s.income), sim=ref({...s.allocations});
+const simTotal=computed(()=>Object.values(sim.value).reduce((a,b)=>a+Number(b||0),0));
+const month=ref(isoToday().slice(0,7)+'-01'), chosen=ref(isoToday()), view=ref('month');
+const monthLabel=computed(()=>dateLabel(month.value,{month:'long',year:'numeric'}));
+const monthDays=computed(()=>{
+ const d=new Date(month.value+'T12:00:00Z');
+ const pad=(d.getUTCDay()+6)%7;
+ const count=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate();
+ return Array.from({length:Math.ceil((pad+count)/7)*7},(_,i)=>shiftDate(month.value,i-pad));
+});
+const shownDays=computed(()=>{
+ if(view.value==='month') return monthDays.value;
+ const day=new Date(chosen.value+'T12:00:00Z').getUTCDay();
+ const start=shiftDate(chosen.value,-((day+6)%7));
+ return Array.from({length:7},(_,i)=>shiftDate(start,i));
+});
+function changeMonth(n) {
+ if(view.value==='week') {chosen.value=shiftDate(chosen.value,n*7);month.value=chosen.value.slice(0,7)+'-01';return;}
+ const d=new Date(month.value+'T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+n);month.value=d.toISOString().slice(0,10);chosen.value=month.value;
+}
+const events=computed(()=>[
+ ...s.transactions.map(t=>({id:t.id,name:t.name,date:t.date,amount:t.amount,kind:'Actual',type:t.type})),
+ ...s.bills.filter(b=>b.status==='planned'||b.status==='overdue').map(b=>({id:b.id,name:b.name,date:b.due,amount:b.amount,kind:'Planned',type:'bill'})),
+]);
+const onDay=d=>events.value.filter(e=>e.date===d);
+const report=computed(()=>categories.map(c=>({...c,amount:s.categorySpend[c.key]})));
+const donut=computed(()=>{
+ let n=0; const total=report.value.reduce((a,c)=>a+Math.max(0,c.amount),0);
+ return total ? 'conic-gradient('+report.value.map(c=>{const start=n;n+=Math.max(0,c.amount)/total*100;return c.color+' '+start+'% '+n+'%';}).join(',')+')' : 'var(--line)';
+});
+const goalIcon=g=>g.icon==='Smartphone'?Smartphone:g.icon==='Laptop'?Laptop:Target;
+</script>
+<template>
+  <div class="workspace">
+    <div class="page-heading">
+      <div><div class="eyebrow"><span class="eyebrow-line"></span> WORKSPACE</div><h1>{{titles[page][0]}}</h1><p>{{titles[page][1]}}</p></div>
+      <div class="heading-actions">
+        <button v-if="page==='budget'" class="button primary" @click="s.open('budget')"><Pencil :size="17"/> Atur Alokasi</button>
+        <button v-if="page==='transactions'" class="button secondary" @click="s.open('import')">Impor CSV</button>
+        <button v-if="page==='transactions'" class="button primary"  @click="s.open('transaction')"><Plus :size="18"/> Tambah Transaksi</button>
+        <button v-if="page==='wishlist'" class="button primary" @click="s.open('goal')"><Plus :size="18"/> Tambah Wishlist</button>
+        <button v-if="page==='accounts'" class="button primary" @click="s.open('account')"><Plus :size="18"/> Tambah Akun</button>
+        <button v-if="page==='settings'" class="button secondary" @click="s.open('profile')"><Pencil :size="17"/> Ubah Profil</button>
+      </div>
+    </div>
+    <template v-if="page==='budget'">
+      <div class="summary-banner"><span class="banner-icon"><Wallet :size="24"/></span><div><small>Pendapatan aktual periode ini</small><strong>{{money(s.income)}}</strong></div><div class="banner-end"><small>Belum dialokasikan</small><strong>{{money(s.income-s.allocated)}}</strong></div></div>
+      <div class="allocation-grid">
+        <article v-for="c in categories" :key="c.key" class="panel allocation-card">
+          <span class="category-icon" :style="{color:c.color,background:c.color+'20'}"><component :is="icons[c.key]" :size="23"/></span>
+          <h3>{{c.label}}</h3><strong class="large-number">{{money(s.allocations[c.key])}}</strong>
+          <div class="progress"><i :style="{width:Math.min(100,s.allocations[c.key]/(s.allocated||1)*100)+'%',background:c.color}"></i></div>
+          <small class="muted">{{money(s.categorySpend[c.key])}} terpakai</small>
+        </article>
+      </div>
+      <section class="panel list-panel">
+        <div class="panel-heading"><div><div class="section-kicker">JADWAL</div><h2>Tagihan Rutin</h2></div><button class="button secondary" @click="s.open('bill')"><Plus :size="16"/> Tambah Tagihan</button></div>
+        <div v-for="b in [...s.bills].sort((a,b)=>a.due.localeCompare(b.due))" :key="b.id" class="transaction-line">
+          <span class="category-icon blue"><CalendarDays :size="19"/></span><div class="bill-info"><strong>{{b.name}}</strong><small>Jatuh tempo {{dateLabel(b.due)}} · {{money(b.amount)}}</small></div>
+          <span class="status-pill" :class="{paid:b.status==='paid'}">{{b.status==='paid'?'Lunas':b.due<isoToday()?'Terlambat':'Terencana'}}</span>
+          <button v-if="b.status!=='paid'" class="button small secondary" @click="s.open('pay',b)">Catat bayar</button>
+        </div>
+      </section>
+    </template>
+    <template v-else-if="page==='transactions'">
+      <section class="panel list-panel">
+        <div class="filter-bar"><div class="tabs"><button v-for="f in [['all','Semua'],['expense','Pengeluaran'],['income','Pemasukan'],['transfer','Transfer'],['refund','Refund']]" :key="f[0]" :class="{selected:filter===f[0]}" @click="filter=f[0]">{{f[1]}}</button></div>
+          <label class="inline-search"><Search :size="16"/><input v-model="query" placeholder="Cari transaksi" aria-label="Cari transaksi"/></label></div>
+        <button v-for="t in txs" :key="t.id" class="transaction-line row-button" @click="s.openTransaction(t)">
+          <span class="category-icon" :class="t.type==='income'?'mint':t.type==='transfer'?'blue':t.category==='wants'?'violet':'peach'"><component :is="t.type==='transfer'?ArrowLeftRight:t.type==='income'?Wallet:ReceiptText" :size="19"/></span>
+          <span class="bill-info"><strong>{{t.name}}</strong><small>{{t.account}} · {{dateLabel(t.date)}} · {{({income:'Pemasukan',expense:'Pengeluaran',transfer:'Transfer',refund:'Refund'})[t.type]}}</small></span>
+          <strong :class="t.type==='income'||t.type==='refund'?'positive':''">{{t.type==='expense'?'−':t.type==='income'||t.type==='refund'?'+':''}}{{money(t.amount)}}</strong>
+        </button>
+        <p v-if="!txs.length" class="empty">Tidak ada transaksi untuk filter ini.</p>
+      </section>
+    </template>
+    <template v-else-if="page==='calendar'">
+      <section class="panel calendar-panel">
+        <div class="panel-heading"><div class="calendar-controls"><button class="icon-button" aria-label="Sebelumnya" @click="changeMonth(-1)"><ChevronLeft :size="19"/></button><h2>{{monthLabel}}</h2><button class="icon-button" aria-label="Berikutnya" @click="changeMonth(1)"><ChevronRight :size="19"/></button></div>
+          <div class="tabs"><button :class="{selected:view==='month'}" @click="view='month'">Bulan</button><button :class="{selected:view==='week'}" @click="view='week'">Minggu</button></div></div>
+        <div class="calendar-grid"><div v-for="d in ['Sen','Sel','Rab','Kam','Jum','Sab','Min']" :key="d" class="day-header">{{d}}</div>
+          <button v-for="d in shownDays" :key="d" class="day-cell" :class="{outside:d.slice(0,7)!==month.slice(0,7),chosen:d===chosen}" @click="chosen=d">
+            <span>{{Number(d.slice(-2))}}</span><i v-for="e in onDay(d).slice(0,2)" :key="e.id" :class="e.kind==='Planned'?'planned-dot':'actual-dot'"></i>
+          </button>
+        </div>
+      </section>
+      <section class="panel list-panel"><div class="panel-heading"><h2>{{dateLabel(chosen)}}</h2></div>
+        <div v-for="e in onDay(chosen)" :key="e.id" class="transaction-line"><span class="category-icon blue"><CalendarDays :size="19"/></span><div class="bill-info"><strong>{{e.name}}</strong><small>{{e.kind==='Planned'?'Terencana':'Aktual'}}</small></div><strong>{{money(e.amount)}}</strong></div>
+        <p v-if="!onDay(chosen).length" class="empty">Tidak ada aktivitas pada tanggal ini.</p>
+      </section>
+    </template>
+    <template v-else-if="page==='wishlist'">
+      <div class="goals-grid">
+        <article v-for="(g,i) in s.goals" :key="g.id" class="panel goal-card">
+          <div class="goal-art" :class="i%2?'art-purple':'art-blue'"><div class="art-orbit"></div><component :is="goalIcon(g)" :size="55" :stroke-width="1.4"/></div>
+          <div class="goal-body"><div class="panel-heading"><h2>{{g.name}}</h2><button class="icon-button" aria-label="Ubah wishlist" @click="s.open('goalEdit',g)"><Pencil :size="16"/></button></div>
+            <strong class="large-number">{{money(g.target)}}</strong>
+            <div class="progress"><i :style="{width:Math.min(100,g.saved/g.target*100)+'%'}"></i></div>
+            <div class="progress-caption"><span>{{Math.min(100,Math.round(g.saved/g.target*100))}}% tercapai</span><strong>{{money(Math.max(0,g.target-g.saved))}} tersisa</strong></div>
+            <small class="muted">Target {{dateLabel(g.date)}} · Terkumpul {{money(g.saved)}}</small>
+            <button class="button secondary full" @click="s.open('contribution',g)"><Plus :size="16"/> Tambah Kontribusi</button>
+            <details v-if="g.contributions.length"><summary>Riwayat kontribusi</summary><p v-for="(c,j) in g.contributions" :key="j" class="muted">{{dateLabel(c.date)}} · {{money(c.amount)}}</p></details>
+          </div>
+        </article>
+      </div>
+    </template>
+    <template v-else-if="page==='simulator'">
+      <div class="split-grid">
+        <section class="panel form-panel"><div class="panel-heading"><h2>Simulasi Pembagian</h2><SlidersHorizontal :size="20"/></div>
+          <label>Pendapatan simulasi (Rp)<input v-model.number="simIncome" type="number" min="0" step="1"/></label>
+          <label v-for="c in categories" :key="c.key"><span class="label-with-dot"><i :style="{background:c.color}"></i>{{c.label}} (Rp)</span><input v-model.number="sim[c.key]" type="number" min="0" step="1"/></label>
+          <button class="button primary" :disabled="simTotal>s.income||simTotal>simIncome||!Number.isSafeInteger(simTotal)||simTotal<0" @click="s.open('apply',{...sim})">Terapkan ke periode <ArrowRight :size="16"/></button>
+          <p v-if="simTotal>s.income" class="muted">Alokasi melebihi pendapatan aktual periode ini.</p>
+        </section>
+        <section class="panel form-panel"><div class="section-kicker">HASIL</div><h2>Ringkasan Simulasi</h2>
+          <div class="summary-row"><span>Total alokasi</span><strong>{{money(simTotal)}}</strong></div>
+          <div class="summary-row"><span>Sisa belum dialokasikan</span><strong :class="simIncome>=simTotal?'positive':'negative'">{{money(simIncome-simTotal)}}</strong></div>
+          <div v-for="c in categories" :key="c.key" class="sim-row"><div class="progress-caption"><span>{{c.label}}</span><strong>{{money(sim[c.key])}}</strong></div><div class="progress"><i :style="{width:Math.min(100,Math.max(0,sim[c.key]/(simIncome||1)*100))+'%',background:c.color}"></i></div></div>
+        </section>
+      </div>
+    </template>
+    <template v-else-if="page==='accounts'">
+      <div class="summary-banner"><span class="banner-icon"><Landmark :size="24"/></span><div><small>Saldo total semua akun</small><strong>{{money(s.balance)}}</strong></div></div>
+      <div class="allocation-grid">
+        <article v-for="a in s.accounts" :key="a.id" class="panel allocation-card"><span class="category-icon blue"><component :is="a.type==='Bank'?Landmark:a.type==='Cash'?Banknote:Smartphone" :size="22"/></span>
+          <h3>{{a.name}}</h3><small class="muted">{{a.type}} {{a.suffix?'· •••• '+a.suffix:''}}</small><strong class="large-number">{{money(s.accountBalance(a.name))}}</strong>
+          <span class="status-pill paid">Aktif · Manual</span>
+        </article>
+      </div>
+    </template>
+    <template v-else-if="page==='settings'">
+      <div class="split-grid">
+        <section class="panel form-panel"><div class="panel-heading"><h2>Profil Pengguna</h2><UserRound :size="20"/></div>
+          <div class="summary-row"><span>Nama</span><strong>{{s.profile.name}}</strong></div>
+          <div class="summary-row"><span>Email</span><strong>{{s.profile.email}}</strong></div>
+          <div class="summary-row"><span>Tanggal gajian</span><strong>{{s.profile.payday}}</strong></div>
+          <button class="button secondary" @click="s.open('profile')">Ubah Profil</button>
+        </section>
+        <section class="panel form-panel"><div class="panel-heading"><h2>Preferensi</h2><Settings :size="20"/></div>
+          <div class="summary-row"><span>Mode tampilan</span><button class="button secondary" @click="s.theme=s.theme==='light'?'dark':'light'"><component :is="s.theme==='light'?Moon:Sun" :size="16"/>{{s.theme==='light'?'Mode Gelap':'Mode Terang'}}</button></div>
+          <div class="summary-row"><span>Mata uang</span><strong>IDR (Rp)</strong></div>
+          <RouterLink class="button secondary" to="/welcome">Lihat alur onboarding</RouterLink>
+        </section>
+      </div>
+      <section class="panel form-panel about-panel"><div class="section-kicker">TENTANG APLIKASI</div><h2>Mr. Management</h2><p class="muted">Platform pengelolaan keuangan pribadi untuk merencanakan anggaran, mencatat transaksi, dan memantau tujuan tabungan.</p><strong>Give Every Rupiah a Purpose.</strong><p class="muted">Mode demo menggunakan data contoh dalam sesi browser ini.</p></section>
+    </template>
+    <template v-else-if="page==='reports'">
+      <div class="split-grid">
+        <section class="panel form-panel"><div class="section-kicker">DISTRIBUSI</div><h2>Pengeluaran per Kategori</h2>
+          <div class="donut" :style="{background:donut}"><div><small>Total</small><strong>{{money(s.expense)}}</strong></div></div>
+        </section>
+        <section class="panel form-panel"><h2>Rincian Kategori</h2>
+          <div v-for="c in report" :key="c.key" class="summary-row"><span class="label-with-dot"><i :style="{background:c.color}"></i>{{c.label}}</span><strong>{{money(c.amount)}}</strong></div>
+        </section>
+      </div>
+    </template>
+  </div>
+</template>
