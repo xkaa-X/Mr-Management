@@ -155,8 +155,8 @@ export const useFinance = defineStore('finance', {
             this.transactions.push({ id: tid, name: b.name, amount: b.amount, category: b.category, type: 'expense', account: b.account, date: isoToday(), status: 'confirmed', billId: b.id });
             b.status = 'paid'; b.transactionId = tid; this.close(); this.notify('Tagihan ditandai lunas dan dicatat sebagai transaksi');
         },
-        updateGoal(goal,data) { Object.assign(goal,data); this.close(); this.notify('Wishlist diperbarui'); },
-        saveGoal(data) { this.goals.push({ ...data, id: id(), saved: 0, icon: 'Target', contributions: [] }); this.close(); this.notify('Wishlist ditambahkan'); },
+        updateGoal(goal,data) { Object.assign(goal,{ ...data, ...(data.imagePreview ? { imageUrl: data.imagePreview } : {}) }); this.close(); this.notify('Wishlist diperbarui'); },
+        saveGoal(data) { this.goals.push({ ...data, id: id(), saved: 0, imageUrl: data.imagePreview || null, icon: 'Target', contributions: [] }); this.close(); this.notify('Wishlist ditambahkan'); },
         contribute(goal,amount) { goal.saved += amount; goal.contributions.push({ amount, date: isoToday() }); this.close(); this.notify('Kontribusi tabungan dicatat'); },
         saveAccount(data) { this.accounts.push({ ...data, id: id() }); this.close(); this.notify('Akun ditambahkan'); },
         ...(liveMode ? liveActions : {}),

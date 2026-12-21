@@ -65,8 +65,9 @@ async function submitForm() {
   } else if(s.modal==='goal'||s.modal==='goalEdit') {
     if(!amount(f.target)||!f.date) {error.value='Target dan tanggal wajib valid.';return;}
     f.target=Number(f.target);
-    if(s.modal==='goalEdit') await s.updateGoal(s.selected,{name:f.name,target:f.target,date:f.date});
-    else await s.saveGoal(f);
+    const payload = { name: f.name, target: f.target, date: f.date, imageFile: f.imageFile || null, imagePreview: f.imagePreview || null };
+    if(s.modal==='goalEdit') await s.updateGoal(s.selected, payload);
+    else await s.saveGoal(payload);
   } else if(s.modal==='contribution') {
     if(!amount(f.amount)) {error.value='Masukkan nominal kontribusi yang valid.';return;}
     await s.contribute(s.selected,Number(f.amount));
@@ -89,6 +90,23 @@ async function submitForm() {
     if(changedPayday) s.setPeriod(0);
     s.close();s.notify('Profil diperbarui');
   }
+}
+function onGoalImage(e) {
+  error.value='';
+  const file = e.target.files?.[0];
+  if(!file) { form.imageFile = null; form.imagePreview = ''; return; }
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type)) {
+    error.value='Format gambar harus JPG, PNG, atau WebP.';
+    e.target.value='';
+    return;
+  }
+  if(file.size > 1024 * 1024) {
+    error.value='Ukuran gambar maksimal 1 MB agar tetap ringan.';
+    e.target.value='';
+    return;
+  }
+  form.imageFile = file;
+  form.imagePreview = URL.createObjectURL(file);
 }
 function trap(e) {
   if(e.key!=='Tab') return;
@@ -128,6 +146,8 @@ function trap(e) {
             <label>Nama wishlist<input v-model="form.name" required placeholder="Contoh: Laptop baru"/></label>
             <label>Target (Rp)<RupiahInput v-model="form.target" :min="1" required/></label>
             <label>Target tanggal<input v-model="form.date" type="date" required/></label>
+            <label>Gambar opsional (JPG/PNG/WebP, maks 1 MB)<input type="file" accept="image/jpeg,image/png,image/webp" @change="onGoalImage"/></label>
+            <img v-if="form.imagePreview || form.imageUrl" :src="form.imagePreview || form.imageUrl" alt="Preview wishlist" class="goal-preview"/>
           </template>
           <template v-else-if="s.modal==='contribution'">
             <p class="muted">Tambahkan catatan tabungan untuk {{s.selected?.name}}. Kontribusi tidak dihitung sebagai pengeluaran.</p>

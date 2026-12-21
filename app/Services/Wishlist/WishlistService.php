@@ -9,7 +9,10 @@ use App\Models\WishlistContribution;
 use App\Models\WishlistItem;
 use App\Traits\Dashboard\CachesDashboardTrait;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 class WishlistService implements WishlistServiceInterface
@@ -28,10 +31,15 @@ class WishlistService implements WishlistServiceInterface
 
     public function createWishlist(int $userId, array $data): WishlistItem
     {
+        $imagePath = null;
+        if (($data['image'] ?? null) instanceof UploadedFile) {
+            $imagePath = $this->storeWishlistImage($userId, $data['image']);
+        }
+
         $item = $this->wishlistRepository->create([
             'user_id' => $userId,
             'name' => $data['name'],
-            'image_path' => $data['image_path'] ?? null,
+            'image_path' => $imagePath,
             'icon' => $data['icon'] ?? null,
             'target_amount' => (int) $data['target_amount'],
             'target_date' => $data['target_date'] ?? null,
@@ -57,6 +65,15 @@ class WishlistService implements WishlistServiceInterface
     public function updateWishlist(int $userId, int $wishlistId, array $data): WishlistItem
     {
         $item = $this->getWishlist($userId, $wishlistId);
+
+        if (($data['image'] ?? null) instanceof UploadedFile) {
+            if ($item->image_path) {
+                Storage::disk('public')->delete($item->image_path);
+            }
+            $data['image_path'] = $this->storeWishlistImage($userId, $data['image']);
+        }
+        unset($data['image']);
+
         $updated = $this->wishlistRepository->update($item, $data);
         $this->forgetDashboardCache($userId);
 
@@ -66,8 +83,19 @@ class WishlistService implements WishlistServiceInterface
     public function deleteWishlist(int $userId, int $wishlistId): void
     {
         $item = $this->getWishlist($userId, $wishlistId);
+        if ($item->image_path) {
+            Storage::disk('public')->delete($item->image_path);
+        }
         $this->wishlistRepository->delete($item);
         $this->forgetDashboardCache($userId);
+    }
+
+    private function storeWishlistImage(int $userId, UploadedFile $file): string
+    {
+        $ext = strtolower($file->extension() ?: 'jpg');
+        $filename = Str::uuid()->toString() . '.' . $ext;
+
+        return $file->storeAs('wishlists/' . $userId, $filename, 'public');
     }
 
     public function addContribution(int $userId, int $wishlistId, array $data): WishlistContribution

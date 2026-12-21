@@ -162,7 +162,7 @@ const goalIcon=g=>g.icon==='Smartphone'?Smartphone:g.icon==='Laptop'?Laptop:Targ
     <template v-else-if="page==='wishlist'">
       <div class="goals-grid">
         <article v-for="(g,i) in s.goals" :key="g.id" class="panel goal-card">
-          <div class="goal-art" :class="i%2?'art-purple':'art-blue'"><div class="art-orbit"></div><component :is="goalIcon(g)" :size="55" :stroke-width="1.4"/></div>
+          <div class="goal-art" :class="i%2?'art-purple':'art-blue'"><div class="art-orbit"></div><img v-if="g.imageUrl" :src="g.imageUrl" :alt="g.name" class="goal-thumb" loading="lazy"/><component v-else :is="goalIcon(g)" :size="55" :stroke-width="1.4"/></div>
           <div class="goal-body"><div class="panel-heading"><h2>{{g.name}}</h2><button class="icon-button" aria-label="Ubah wishlist" @click="s.open('goalEdit',g)"><Pencil :size="16"/></button></div>
             <strong class="large-number">{{money(g.target)}}</strong>
             <div class="progress"><i :style="{width:Math.min(100,g.saved/g.target*100)+'%'}"></i></div>

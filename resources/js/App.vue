@@ -109,7 +109,14 @@ onUnmounted(()=>{ window.removeEventListener('keydown',keyHandler); document.rem
           <button class="top-avatar" aria-label="Buka profil" @click="choose('/settings')">{{store.profile.name.slice(0,1).toUpperCase()}}</button>
         </div>
       </header>
-      <main class="content"><RouterView v-if="!store.liveMode || route.path!=='/welcome'"/><p v-else>Halaman demo tidak tersedia dalam mode API.</p></main>
+      <main class="content">
+        <RouterView v-if="!store.liveMode || route.path!=='/welcome'" v-slot="{ Component }">
+          <Transition name="page-fade" mode="out-in">
+            <component :is="Component" :key="route.fullPath"/>
+          </Transition>
+        </RouterView>
+        <p v-else>Halaman demo tidak tersedia dalam mode API.</p>
+      </main>
       <footer class="app-footer">Mr. Management <span>Give Every Rupiah a Purpose.</span></footer>
     </div>
     <nav class="mobile-bottom" aria-label="Navigasi seluler">

@@ -4,6 +4,7 @@ namespace App\Http\Resources\Wishlist;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Facades\Storage;
 
 class WishlistItemResource extends JsonResource
 {
@@ -17,6 +18,7 @@ class WishlistItemResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'image_path' => $this->image_path,
+            'image_url' => $this->image_path ? Storage::disk('public')->url($this->image_path) : null,
             'icon' => $this->icon,
             'target_amount' => (int) $this->target_amount,
             'saved_amount' => $saved,

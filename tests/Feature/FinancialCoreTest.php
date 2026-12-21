@@ -6,6 +6,8 @@ use App\Models\BudgetCategory;
 use App\Models\User;
 use Database\Seeders\BudgetCategorySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class FinancialCoreTest extends TestCase
@@ -162,6 +164,43 @@ class FinancialCoreTest extends TestCase
             ->assertJsonPath('data.saved_amount', 2000000)
             ->assertJsonPath('data.remaining_amount', 4000000)
             ->assertJsonPath('data.progress_percent', 33.33);
+    }
+
+    public function test_wishlist_image_upload_stores_on_disk_rejects_svg_and_cleans_up(): void
+    {
+        Storage::fake('public');
+
+        // Reject SVG upload (XSS protection)
+        $svg = UploadedFile::fake()->createWithContent('xss.svg', '<svg onload="alert(1)"></svg>');
+        $this->actingAs($this->user, 'sanctum')
+            ->post('/api/wishlists', [
+                'name' => 'Laptop',
+                'target_amount' => 10000000,
+                'image' => $svg,
+            ], ['Accept' => 'application/json'])
+            ->assertStatus(422);
+
+        // Accept valid PNG image, store only path in DB
+        $tinyPng = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
+        $png = UploadedFile::fake()->createWithContent('laptop.png', $tinyPng);
+        $created = $this->actingAs($this->user, 'sanctum')
+            ->post('/api/wishlists', [
+                'name' => 'Laptop Kerja',
+                'target_amount' => 10000000,
+                'image' => $png,
+            ], ['Accept' => 'application/json'])
+            ->assertStatus(201);
+
+        $imagePath = $created->json('data.image_path');
+        $this->assertNotEmpty($imagePath);
+        Storage::disk('public')->assertExists($imagePath);
+
+        // Delete removes file from storage
+        $this->actingAs($this->user, 'sanctum')
+            ->deleteJson('/api/wishlists/' . $created->json('data.id'))
+            ->assertStatus(200);
+
+        Storage::disk('public')->assertMissing($imagePath);
     }
 
     public function test_fin_10_refund_reduces_net_expense_and_links_original(): void

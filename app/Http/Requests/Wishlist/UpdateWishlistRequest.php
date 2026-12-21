@@ -15,7 +15,7 @@ class UpdateWishlistRequest extends FormRequest
     {
         return [
             'name' => ['sometimes', 'string', 'min:1', 'max:150'],
-            'image_path' => ['nullable', 'string', 'max:255'],
+            'image' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:1024'],
             'icon' => ['nullable', 'string', 'max:50'],
             'target_amount' => ['sometimes', 'integer', 'min:1'],
             'target_date' => ['nullable', 'date_format:Y-m-d'],

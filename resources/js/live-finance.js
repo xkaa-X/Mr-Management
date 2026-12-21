@@ -150,6 +150,7 @@ export const liveActions = {
             }));
             this.goals = asList(goals).map(g => ({
                 id:g.id, name:g.name, target:g.target_amount, saved:g.saved_amount, date:g.target_date,
+                imageUrl: g.image_url || null,
                 icon:g.icon || 'Target', contributions:(g.contributions || []).map(c=>({...c,date:c.contributed_at})),
             }));
             this.lastSyncedAt = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
@@ -233,8 +234,28 @@ export const liveActions = {
         }), 'Tagihan ditambahkan');
     },
     payBill(row) { return this.mutate(()=>api.payBill(row.id,{ financial_account_id: row.accountId || this.accountId(row.account), paid_at:isoToday() }),'Pembayaran dicatat'); },
-    saveGoal(row) { return this.mutate(()=>api.createWishlist({ name:row.name,target_amount:row.target,target_date:row.date }),'Wishlist ditambahkan'); },
-    updateGoal(goal,row) { return this.mutate(()=>api.updateWishlist(goal.id,{ name:row.name,target_amount:row.target,target_date:row.date }),'Wishlist diperbarui'); },
+    saveGoal(row) {
+        let body = { name:row.name, target_amount:row.target, target_date:row.date };
+        if (row.imageFile) {
+            body = new FormData();
+            body.append('name', row.name);
+            body.append('target_amount', String(row.target));
+            if (row.date) body.append('target_date', row.date);
+            body.append('image', row.imageFile);
+        }
+        return this.mutate(()=>api.createWishlist(body),'Wishlist ditambahkan');
+    },
+    updateGoal(goal,row) {
+        let body = { name:row.name, target_amount:row.target, target_date:row.date };
+        if (row.imageFile) {
+            body = new FormData();
+            body.append('name', row.name);
+            body.append('target_amount', String(row.target));
+            if (row.date) body.append('target_date', row.date);
+            body.append('image', row.imageFile);
+        }
+        return this.mutate(()=>api.updateWishlist(goal.id, body),'Wishlist diperbarui');
+    },
     contribute(goal,amount) { return this.mutate(()=>api.contribute(goal.id,{amount,source:'earmark',contributed_at:isoToday()}),'Kontribusi dicatat'); },
     saveAccount(row) {
         return this.mutate(()=>api.createAccount({ name:row.name,type:row.type.toLowerCase(),masked_number:row.suffix || null,opening_balance:row.opening }),'Akun ditambahkan');

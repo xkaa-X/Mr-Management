@@ -44,7 +44,13 @@ export function createFinanceApi(request) {
         wishlists: () => get('/api/wishlists'),
         wishlist: id => get(idPath('/api/wishlists', id)),
         createWishlist: body => post('/api/wishlists', body),
-        updateWishlist: (id, body) => patch(idPath('/api/wishlists', id), body),
+        updateWishlist: (id, body) => {
+            if (typeof FormData !== 'undefined' && body instanceof FormData) {
+                body.append('_method', 'PATCH');
+                return post(idPath('/api/wishlists', id), body);
+            }
+            return patch(idPath('/api/wishlists', id), body);
+        },
         deleteWishlist: id => remove(idPath('/api/wishlists', id)),
         contribute: (id, body) => post(idPath('/api/wishlists', id) + '/contributions', body),
         calendar: query => get('/api/calendar', query),
