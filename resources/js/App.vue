@@ -110,11 +110,7 @@ onUnmounted(()=>{ window.removeEventListener('keydown',keyHandler); document.rem
         </div>
       </header>
       <main class="content">
-        <RouterView v-if="!store.liveMode || route.path!=='/welcome'" v-slot="{ Component }">
-          <Transition name="page-fade">
-            <component :is="Component" :key="route.fullPath"/>
-          </Transition>
-        </RouterView>
+        <RouterView v-if="!store.liveMode || route.path!=='/welcome'"/>
         <p v-else>Halaman demo tidak tersedia dalam mode API.</p>
       </main>
       <footer class="app-footer">Mr. Management <span>Give Every Rupiah a Purpose.</span></footer>

@@ -110,9 +110,9 @@ const donut=computed(()=>{
 const goalIcon=g=>g.icon==='Smartphone'?Smartphone:g.icon==='Laptop'?Laptop:Target;
 </script>
 <template>
-  <div class="workspace">
+  <div class="workspace" :key="page">
     <div class="page-heading">
-      <div><div class="eyebrow"><span class="eyebrow-line"></span> WORKSPACE</div><h1>{{titles[page][0]}}</h1><p>{{titles[page][1]}}<template v-if="['budget','transactions','calendar','reports'].includes(page)"> · Periode {{dateLabel(s.activePeriod.start,{day:'numeric',month:'short'})}} – {{dateLabel(s.activePeriod.end)}}</template><template v-if="s.liveMode && s.lastSyncedAt"> · Diperbarui {{s.lastSyncedAt}}</template></p></div>
+      <div><div class="eyebrow"><span class="eyebrow-line"></span> WORKSPACE</div><h1>{{titles[page]?.[0] || ''}}</h1><p>{{titles[page]?.[1] || ''}}<template v-if="['budget','transactions','calendar','reports'].includes(page)"> · Periode {{dateLabel(s.activePeriod.start,{day:'numeric',month:'short'})}} – {{dateLabel(s.activePeriod.end)}}</template><template v-if="s.liveMode && s.lastSyncedAt"> · Diperbarui {{s.lastSyncedAt}}</template></p></div>
       <div class="heading-actions">
         <button v-if="s.liveMode && ['budget','transactions','calendar','reports'].includes(page)" class="button secondary" @click="s.loadLive().catch(()=>{})">Muat ulang</button>
         <button v-if="page==='budget'" class="button primary" @click="s.open('budget')"><Pencil :size="17"/> Atur Alokasi</button>
