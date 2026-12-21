@@ -1,5 +1,9 @@
 import { defineStore } from 'pinia';
 import { categories, isoToday, periodFor, shiftDate } from './services/finance.js';
+import { liveActions } from './live-finance.js';
+export const liveMode = import.meta.env?.VITE_FINANCE_MODE === 'demo'
+    ? false
+    : import.meta.env?.VITE_FINANCE_MODE === 'live' || Boolean(import.meta.env?.PROD);
 
 const now = isoToday();
 const current = periodFor(now, 25);
@@ -49,14 +53,21 @@ export const useFinance = defineStore('finance', {
             { id: 'laptop', name: 'Laptop kerja', target: 12000000, saved: 1500000, date: shiftDate(now,240), icon: 'Laptop', contributions: [] },
         ],
         toast: '', modal: '', selected: null,
+        liveMode, remoteStatus: liveMode ? 'loading' : 'demo', remoteError:'',
+        loadSequence:0, remotePeriods:[], remoteCategories:[], remoteAllocations:[], remoteSummary:{}, remoteEvents:[],
+        ...(liveMode ? {
+            profile:{name:'Pengguna',email:'',payday:25,currency:'IDR'},
+            activePeriod:{id:null,start:current.start,end:current.end}, allocations:{needs:0,wants:0,savings:0,reserve:0},
+            transactions:[], accounts:[], bills:[], templates:[], goals:[],
+        } : {}),
     }),
     getters: {
         periodTransactions: s => s.transactions.filter(t => t.date >= s.activePeriod.start && t.date <= s.activePeriod.end && t.status === 'confirmed'),
-        income() { return this.periodTransactions.filter(t => t.type === 'income').reduce((a,t) => a+t.amount,0); },
-        expense() { return this.periodTransactions.reduce((a,t) => a+(t.type === 'expense' ? t.amount : t.type === 'refund' ? -t.amount : 0),0); },
-        allocated: s => Object.values(s.allocations).reduce((a,b) => a+b,0),
+        income() { if(this.liveMode) return Number(this.remoteSummary.monthly_income || 0); return this.periodTransactions.filter(t => t.type === 'income').reduce((a,t) => a+t.amount,0); },
+        expense() { if(this.liveMode) return Number(this.remoteSummary.total_expenses || 0); return this.periodTransactions.reduce((a,t) => a+(t.type === 'expense' ? t.amount : t.type === 'refund' ? -t.amount : 0),0); },
+        allocated: s => s.liveMode ? Number(s.remoteSummary.allocated_budget || 0) : Object.values(s.allocations).reduce((a,b) => a+b,0),
         categorySpend() { return Object.fromEntries(categories.map(c => [c.key,this.periodTransactions.reduce((a,t) => a+(t.category === c.key ? t.type === 'expense' ? t.amount : t.type === 'refund' ? -t.amount : 0 : 0),0)])); },
-        balance() { return this.accounts.reduce((a,acc) => a+this.accountBalance(acc.name),0); },
+        balance() { if(this.liveMode) return Number(this.remoteSummary.total_balance || 0); return this.accounts.reduce((a,acc) => a+this.accountBalance(acc.name),0); },
         upcoming: s => s.bills.filter(b => b.status === 'planned' || b.status === 'overdue').sort((a,b) => a.due.localeCompare(b.due)),
     },
     actions: {
@@ -128,5 +139,6 @@ export const useFinance = defineStore('finance', {
         saveGoal(data) { this.goals.push({ ...data, id: id(), saved: 0, icon: 'Target', contributions: [] }); this.close(); this.notify('Wishlist ditambahkan'); },
         contribute(goal,amount) { goal.saved += amount; goal.contributions.push({ amount, date: isoToday() }); this.close(); this.notify('Kontribusi tabungan dicatat'); },
         saveAccount(data) { this.accounts.push({ ...data, id: id() }); this.close(); this.notify('Akun ditambahkan'); },
+        ...(liveMode ? liveActions : {}),
     },
 });

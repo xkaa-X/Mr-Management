@@ -38,7 +38,9 @@ function changeMonth(n) {
  if(view.value==='week') {chosen.value=shiftDate(chosen.value,n*7);month.value=chosen.value.slice(0,7)+'-01';return;}
  const d=new Date(month.value+'T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+n);month.value=d.toISOString().slice(0,10);chosen.value=month.value;
 }
-const events=computed(()=>[
+const events=computed(()=>s.liveMode ? s.remoteEvents.filter(e=>e.date).map(e=>({
+ id:e.id,name:e.title,date:e.date,amount:e.amount,kind:e.marker==='actual'?'Actual':'Planned',type:e.type||e.kind,
+})) : [
  ...s.transactions.map(t=>({id:t.id,name:t.name,date:t.date,amount:t.amount,kind:'Actual',type:t.type})),
  ...s.bills.filter(b=>b.status==='planned'||b.status==='overdue').map(b=>({id:b.id,name:b.name,date:b.due,amount:b.amount,kind:'Planned',type:'bill'})),
 ]);
@@ -159,10 +161,10 @@ const goalIcon=g=>g.icon==='Smartphone'?Smartphone:g.icon==='Laptop'?Laptop:Targ
         <section class="panel form-panel"><div class="panel-heading"><h2>Preferensi</h2><Settings :size="20"/></div>
           <div class="summary-row"><span>Mode tampilan</span><button class="button secondary" @click="s.theme=s.theme==='light'?'dark':'light'"><component :is="s.theme==='light'?Moon:Sun" :size="16"/>{{s.theme==='light'?'Mode Gelap':'Mode Terang'}}</button></div>
           <div class="summary-row"><span>Mata uang</span><strong>IDR (Rp)</strong></div>
-          <RouterLink class="button secondary" to="/welcome">Lihat alur onboarding</RouterLink>
+          <RouterLink v-if="!s.liveMode" class="button secondary" to="/welcome">Lihat alur onboarding</RouterLink>
         </section>
       </div>
-      <section class="panel form-panel about-panel"><div class="section-kicker">TENTANG APLIKASI</div><h2>Mr. Management</h2><p class="muted">Platform pengelolaan keuangan pribadi untuk merencanakan anggaran, mencatat transaksi, dan memantau tujuan tabungan.</p><strong>Give Every Rupiah a Purpose.</strong><p class="muted">Mode demo menggunakan data contoh dalam sesi browser ini.</p></section>
+      <section class="panel form-panel about-panel"><div class="section-kicker">TENTANG APLIKASI</div><h2>Mr. Management</h2><p class="muted">Platform pengelolaan keuangan pribadi untuk merencanakan anggaran, mencatat transaksi, dan memantau tujuan tabungan.</p><strong>Give Every Rupiah a Purpose.</strong><p class="muted">{{s.liveMode?'Data berasal dari layanan keuangan.':'Mode demo menggunakan data contoh dalam sesi browser ini.'}}</p></section>
     </template>
     <template v-else-if="page==='reports'">
       <div class="split-grid">

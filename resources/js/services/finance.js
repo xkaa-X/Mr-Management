@@ -8,7 +8,7 @@ export const categories = [
 ];
 export const money = n => 'Rp' + new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(Math.round(Number(n) || 0));
 export const dateLabel = (value, options = { day: 'numeric', month: 'short', year: 'numeric' }) =>
-    new Intl.DateTimeFormat('id-ID', options).format(new Date(value + 'T12:00:00'));
+    value && !Number.isNaN(Date.parse(value)) ? new Intl.DateTimeFormat('id-ID', options).format(new Date(value + 'T12:00:00')) : '—';
 export const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).reduce((a,p) => (a[p.type] = p.value,a), {});
 export function isoToday() { const d = today(); return `${d.year}-${d.month}-${d.day}`; }
 export function shiftDate(date, days) {

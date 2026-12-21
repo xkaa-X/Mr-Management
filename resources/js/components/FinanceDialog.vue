@@ -3,8 +3,9 @@ import { reactive, ref, watch, computed, nextTick } from 'vue';
 import { X, Plus, AlertCircle } from 'lucide-vue-next';
 import { useFinance } from '../store';
 import CsvImport from './CsvImport.vue';
+import LiveCsvImport from './LiveCsvImport.vue';
 import { categories, money, isoToday } from '../services/finance';
-const s=useFinance(), form=reactive({}), error=ref(''), dialog=ref(null);
+const s=useFinance(), form=reactive({}), error=ref(''), dialog=ref(null), busy=ref(false);
 let previousFocus=null;
 const titles={detail:'Detail transaksi',goalEdit:'Ubah wishlist',import:'Impor transaksi CSV',transaction:'Catatan transaksi',bill:'Tambah tagihan',goal:'Tambah wishlist',contribution:'Tambah kontribusi',account:'Tambah akun',budget:'Atur pembagian keuangan',pay:'Konfirmasi pembayaran',delete:'Hapus transaksi',profile:'Ubah profil',apply:'Terapkan simulasi'};
 watch(()=>s.modal, async value=>{
@@ -12,7 +13,7 @@ watch(()=>s.modal, async value=>{
   previousFocus=document.activeElement;
   Object.keys(form).forEach(k=>delete form[k]); error.value='';
   const defaults={
-    transaction:{name:'',type:'expense',amount:'',category:'needs',date:isoToday(),account:s.accounts[0]?.name||'',toAccount:s.accounts[1]?.name||'',originalId:''},
+    transaction:{name:'',type:'expense',amount:'',category:'needs',date: s.liveMode && (isoToday()<s.activePeriod.start || isoToday()>s.activePeriod.end) ? s.activePeriod.start : isoToday(),account:s.accounts[0]?.name||'',toAccount:s.accounts[1]?.name||'',originalId:''},
     bill:{name:'',amount:'',category:'needs',due:isoToday(),frequency:'monthly',account:s.accounts[0]?.name||''},
     goal:{name:'',target:'',date:isoToday()}, goalEdit:{...(s.selected||{})},
     contribution:{amount:''}, account:{name:'',type:'Bank',suffix:'',opening:0},
@@ -26,7 +27,14 @@ watch(()=>form.type,type=>{
 });
 const title=computed(()=>s.modal==='transaction'?(s.selected?'Ubah transaksi':'Tambah transaksi'):titles[s.modal]);
 const amount=n=>Number.isSafeInteger(Number(n)) && Number(n)>0;
-function submit() {
+async function submit() {
+  if(busy.value) return;
+  busy.value=true;
+  try { await submitForm(); }
+  catch(e) { error.value=e.message || 'Perubahan gagal disimpan. Coba lagi.'; }
+  finally { busy.value=false; }
+}
+async function submitForm() {
   error.value='';
   const f={...form};
   if(['transaction','bill','goal','goalEdit','account'].includes(s.modal) && !String(f.name||'').trim()) {error.value='Nama wajib diisi.';return;}
@@ -43,30 +51,32 @@ function submit() {
     if(f.type==='expense' && !categories.some(c=>c.key===f.category)) {error.value='Pilih kategori pengeluaran.';return;}
     if(f.type==='income') f.category='income';
     if(f.type==='transfer') f.category='transfer';
-    f.amount=Number(f.amount); s.saveTransaction(f);
+    f.amount=Number(f.amount); await s.saveTransaction(f);
   } else if(s.modal==='bill') {
     if(!amount(f.amount)||!f.due) {error.value='Nominal dan tanggal wajib valid.';return;}
-    f.amount=Number(f.amount); s.saveBill(f);
+    f.amount=Number(f.amount); await s.saveBill(f);
   } else if(s.modal==='goal'||s.modal==='goalEdit') {
     if(!amount(f.target)||!f.date) {error.value='Target dan tanggal wajib valid.';return;}
     f.target=Number(f.target);
-    if(s.modal==='goalEdit') s.updateGoal(s.selected,{name:f.name,target:f.target,date:f.date});
-    else s.saveGoal(f);
+    if(s.modal==='goalEdit') await s.updateGoal(s.selected,{name:f.name,target:f.target,date:f.date});
+    else await s.saveGoal(f);
   } else if(s.modal==='contribution') {
     if(!amount(f.amount)) {error.value='Masukkan nominal kontribusi yang valid.';return;}
-    s.contribute(s.selected,Number(f.amount));
+    await s.contribute(s.selected,Number(f.amount));
   } else if(s.modal==='account') {
     if(s.accounts.some(a=>a.name.toLowerCase()===f.name.trim().toLowerCase())) {error.value='Nama akun sudah digunakan.';return;}
     if(!Number.isSafeInteger(Number(f.opening))||Number(f.opening)<0) {error.value='Saldo awal harus berupa rupiah bulat.';return;}
-    f.opening=Number(f.opening); s.saveAccount(f);
+    f.opening=Number(f.opening); await s.saveAccount(f);
   } else if(s.modal==='budget'||s.modal==='apply') {
     const alloc=Object.fromEntries(categories.map(c=>[c.key,Number(f[c.key])]));
     if(Object.values(alloc).some(v=>!Number.isSafeInteger(v)||v<0)||Object.values(alloc).reduce((a,b)=>a+b,0)>s.income) {error.value='Total alokasi harus valid dan tidak melebihi pendapatan aktual.';return;}
-    s.allocations=alloc; s.close(); s.notify('Pembagian keuangan disimpan');
-  } else if(s.modal==='pay') s.payBill(s.selected);
-  else if(s.modal==='delete') s.deleteTransaction(s.selected.id);
+    if(s.liveMode) await s.saveAllocations(alloc);
+    else { s.allocations=alloc; s.close(); s.notify('Pembagian keuangan disimpan'); }
+  } else if(s.modal==='pay') await s.payBill(s.selected);
+  else if(s.modal==='delete') await s.deleteTransaction(s.selected.id);
   else if(s.modal==='profile') {
     if(!f.name?.trim()||!f.email||Number(f.payday)<1||Number(f.payday)>31) {error.value='Lengkapi profil dengan benar.';return;}
+    if(s.liveMode) { await s.saveProfile(f); return; }
     const changedPayday=s.profile.payday!==Number(f.payday);
     s.profile={...f,payday:Number(f.payday)};
     if(changedPayday) s.setPeriod(0);
@@ -86,15 +96,16 @@ function trap(e) {
     <div v-if="s.modal" class="modal-backdrop" @mousedown.self="s.close()">
       <section ref="dialog" class="dialog" role="dialog" aria-modal="true" :aria-label="title" @keydown="trap">
         <div class="dialog-heading"><div><div class="section-kicker">MR. MANAGEMENT</div><h2>{{title}}</h2></div><button class="icon-button" aria-label="Tutup" @click="s.close()"><X :size="20"/></button></div>
-        <CsvImport v-if="s.modal==='import'"/>
+        <LiveCsvImport v-if="s.modal==='import' && s.liveMode"/>
+        <CsvImport v-else-if="s.modal==='import'"/>
         <form v-else @submit.prevent="submit">
           <template v-if="s.modal==='transaction'">
-            <label>Jenis transaksi<select v-model="form.type"><option value="expense">Pengeluaran</option><option value="income">Pemasukan</option><option value="transfer">Transfer antar akun</option><option value="refund">Pengembalian dana</option></select></label>
+            <label>Jenis transaksi<select v-model="form.type" :disabled="s.liveMode && !!s.selected"><option value="expense">Pengeluaran</option><option value="income">Pemasukan</option><option value="transfer">Transfer antar akun</option><option value="refund">Pengembalian dana</option></select></label>
             <label>Nama transaksi<input v-model="form.name" required maxlength="80" placeholder="Contoh: Makan siang"/></label>
             <div class="form-row"><label>Nominal (Rp)<input v-model.number="form.amount" type="number" min="1" step="1" required/></label><label>Tanggal<input v-model="form.date" type="date" required/></label></div>
             <label>Akun<select v-model="form.account"><option v-for="a in s.accounts" :key="a.id">{{a.name}}</option></select></label>
             <label v-if="form.type==='expense'">Kategori<select v-model="form.category"><option v-for="c in categories" :key="c.key" :value="c.key">{{c.label}}</option></select></label>
-            <label v-if="form.type==='transfer'">Akun tujuan<select v-model="form.toAccount"><option v-for="a in s.accounts" :key="a.id">{{a.name}}</option></select></label>
+            <label v-if="form.type==='transfer'">Akun tujuan<select v-model="form.toAccount" :disabled="s.liveMode && !!s.selected"><option v-for="a in s.accounts" :key="a.id">{{a.name}}</option></select></label>
             <label v-if="form.type==='refund'">Transaksi asal<select v-model="form.originalId" required><option value="">Pilih transaksi</option><option v-for="t in s.transactions.filter(t=>t.type==='expense')" :key="t.id" :value="t.id">{{t.name}} · {{money(t.amount)}}</option></select></label>
           </template>
           <template v-else-if="s.modal==='bill'">
@@ -125,8 +136,8 @@ function trap(e) {
             <div class="form-summary">Total alokasi <strong>{{money(categories.reduce((a,c)=>a+Number(form[c.key]||0),0))}}</strong></div>
           </template>
           <template v-else-if="s.modal==='profile'">
-            <label>Nama<input v-model="form.name" required maxlength="40"/></label>
-            <label>Email<input v-model="form.email" type="email" required/></label>
+            <label>Nama<input v-model="form.name" :disabled="s.liveMode" required maxlength="40"/></label>
+            <label>Email<input v-model="form.email" :disabled="s.liveMode" type="email" :required="!s.liveMode"/></label>
             <label>Tanggal gajian<input v-model.number="form.payday" type="number" min="1" max="31" required/></label>
           </template>
           <template v-else-if="s.modal==='detail'">
@@ -135,12 +146,12 @@ function trap(e) {
             <p class="muted">Transaksi ini terhubung dengan catatan lain sehingga ditampilkan sebagai riwayat.</p>
           </template>
           <p v-else-if="s.modal==='pay'">Catat pembayaran {{s.selected?.name}} sebesar <strong>{{money(s.selected?.amount)}}</strong> sebagai transaksi hari ini?</p>
-          <p v-else-if="s.modal==='delete'">Hapus transaksi <strong>{{s.selected?.name}}</strong>? Perubahan ini berlaku pada data demo sesi ini.</p>
+          <p v-else-if="s.modal==='delete'">Hapus transaksi <strong>{{s.selected?.name}}</strong>? Tindakan ini akan menghapus catatan transaksi.</p>
           <p v-if="error" class="form-error" role="alert"><AlertCircle :size="16"/>{{error}}</p>
           <div class="dialog-actions">
             <button v-if="s.modal==='transaction' && s.selected && !s.selected.billId" type="button" class="button danger" @click="s.open('delete',s.selected)">Hapus</button>
             <button type="button" class="button secondary" @click="s.close()">Batal</button>
-            <button v-if="s.modal!=='detail'" type="submit" class="button primary">{{s.modal==='pay'?'Catat pembayaran':s.modal==='delete'?'Hapus transaksi':'Simpan'}}</button>
+            <button v-if="s.modal!=='detail'" type="submit" class="button primary" :disabled="busy">{{s.modal==='pay'?'Catat pembayaran':s.modal==='delete'?'Hapus transaksi':'Simpan'}}</button>
           </div>
         </form>
       </section>

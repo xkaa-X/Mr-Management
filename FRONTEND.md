@@ -1,10 +1,10 @@
 # Mr. Management — Frontend
 
-Antarmuka Vue 3, Vue Router, Pinia, dan Vite mengikuti referensi visual serta alur pada playbook. Grafik menggunakan SVG ringan dan ikon Lucide. Tampilan responsif mendukung navigasi desktop dan seluler, mode terang/gelap, serta manifest PWA.
+Vue 3, Pinia, Vue Router, Vite, dan ikon Lucide. Grafik menggunakan SVG. Halaman sekunder dimuat saat diperlukan.
 
-## Menjalankan
+## Build
 
-Dari folder `Mr_Management`, gunakan Node.js 22.18+ dan dependensi PHP proyek yang sudah tersedia.
+Jalankan dari folder `Mr_Management` dengan Node.js 22.18+.
 
 ```sh
 npm ci
@@ -12,21 +12,25 @@ npm run build
 php artisan serve
 ```
 
-Buka alamat yang ditampilkan oleh Laravel. Untuk pengembangan, jalankan `npm run dev` di terminal kedua bersama `php artisan serve`.
+Untuk pengembangan, jalankan `npm run dev` di terminal lain bersama Laravel. Mode pengembangan menggunakan data demo secara default. Atur `VITE_FINANCE_MODE=live` sebelum menjalankan Vite untuk memakai API. Build produksi menggunakan mode live secara default. `VITE_FINANCE_MODE=demo` hanya untuk demonstrasi.
+
+## Integrasi
+
+Operasi finansial berada di `resources/js/services/finance-api.js` dan pemetaan state di `resources/js/live-finance.js`. Transport bawaan memakai permintaan HTTP same-origin. Hosting dapat menyediakan fungsi `globalThis.mrManagementRequest(method, path, { query, body })` yang mengembalikan envelope API sebelum aplikasi dimuat. Transport harus menangani kontrak akses layanan yang digunakan backend. UI live menampilkan keadaan gagal dan tombol coba lagi jika layanan tidak tersedia. Alur masuk pengguna belum terintegrasi dalam frontend ini sehingga akses langsung ke API yang memerlukan sesi belum siap untuk pengguna akhir.
+
+Data demo berada di memori dan direset saat halaman dimuat ulang. Mode live tidak menggunakan data demo ketika permintaan gagal.
+
+## Verifikasi
 
 ```sh
-node --test tests/frontend/*.test.js
+node tests/frontend/finance.test.js
+node tests/frontend/finance-api.test.js
+node tests/frontend/live-finance.test.js
 npm run build
 ```
 
-## Data demo
-
-Seluruh perubahan disimpan dalam memori selama halaman terbuka. Memuat ulang halaman mengembalikan data contoh. Login, registrasi, dan onboarding merupakan simulasi antarmuka. Tidak ada permintaan API finansial atau autentikasi yang dikirim. Akun dicatat manual dan tidak terhubung ke bank. Jangan masukkan data keuangan atau password asli.
-
-## Titik integrasi
-
-Lihat [FRONTEND_API.md](FRONTEND_API.md) untuk pemetaan endpoint yang perlu disepakati ketika backend tersedia.
+Tes frontend memakai data sintetis. Verifikasi menyeluruh masih memerlukan layanan backend dan lingkungan database yang tersedia.
 
 ## PWA
 
-Manifest dan ikon tersedia di `public/`. Service worker hanya didaftarkan pada build produksi dan menyimpan aset statis serta halaman offline. Halaman dan respons finansial tetap memerlukan jaringan. Pemasangan bergantung pada dukungan browser dan konteks HTTPS atau localhost. Versi cache dapat diperbarui di `public/finance-sw.js` ketika daftar aset statis berubah.
+Manifest dan ikon berada di `public/`. Service worker pada build produksi menyimpan aset statis dan halaman offline. Data finansial tidak disimpan oleh service worker. Pemasangan bergantung pada dukungan browser dan HTTPS atau localhost.

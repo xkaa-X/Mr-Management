@@ -43,11 +43,21 @@ function keyHandler(e) {
 function outside() { menu.value=''; searchOpen.value=false; }
 watch(()=>route.path,()=>{ menu.value=''; mobileMenu.value=false; searchOpen.value=false; });
 watch(()=>store.theme,v=>{ document.documentElement.dataset.theme=v; },{immediate:true});
-onMounted(()=>{ window.addEventListener('keydown',keyHandler); document.addEventListener('click',outside); });
+onMounted(()=>{
+  window.addEventListener('keydown',keyHandler); document.addEventListener('click',outside);
+  if(store.liveMode) store.loadLive().catch(()=>{});
+});
 onUnmounted(()=>{ window.removeEventListener('keydown',keyHandler); document.removeEventListener('click',outside); });
 </script>
 <template>
-  <div v-if="route.path==='/welcome'"><RouterView/><FinanceDialog/><div v-if="store.toast" class="toast" role="status">{{ store.toast }}</div></div>
+  <div v-if="store.liveMode && store.remoteStatus!=='ready'" class="entry-screen">
+    <section class="entry-card" role="status">
+      <div class="entry-brand"><BrandMark class="brand-mark"/><strong>Mr. Management</strong></div>
+      <template v-if="store.remoteStatus==='loading'"><div class="loading-indicator"></div><p class="muted">Memuat data keuangan…</p></template>
+      <template v-else><h2>Data belum tersedia</h2><p class="muted">{{store.remoteError}}</p><button class="button primary" @click="store.loadLive().catch(()=>{})">Coba lagi</button></template>
+    </section>
+  </div>
+  <div v-else-if="route.path==='/welcome' && !store.liveMode"><RouterView/><FinanceDialog/><div v-if="store.toast" class="toast" role="status">{{ store.toast }}</div></div>
   <div v-else class="app-shell">
     <div v-if="mobileMenu" class="sidebar-backdrop" @click="mobileMenu=false"></div>
     <aside class="sidebar" :class="{ 'sidebar-open':mobileMenu }">
@@ -78,7 +88,7 @@ onUnmounted(()=>{ window.removeEventListener('keydown',keyHandler); document.rem
           </div>
         </div>
         <div class="top-actions">
-          <span class="demo-badge"><i></i> Mode demo</span>
+          <span class="demo-badge"><i></i> {{store.liveMode?'Terhubung':'Mode demo'}}</span>
           <div class="popover-anchor" @click.stop>
             <button class="icon-button notification" aria-label="Notifikasi" @click="toggleMenu('notifications')"><Bell :size="20"/><i v-if="store.upcoming.length"></i></button>
             <div v-if="menu==='notifications'" class="popover notification-pop"><strong>Notifikasi</strong><p class="muted">Tagihan yang perlu diperhatikan</p>
@@ -89,7 +99,7 @@ onUnmounted(()=>{ window.removeEventListener('keydown',keyHandler); document.rem
           <button class="top-avatar" aria-label="Buka profil" @click="choose('/settings')">{{store.profile.name.slice(0,1).toUpperCase()}}</button>
         </div>
       </header>
-      <main class="content"><RouterView/></main>
+      <main class="content"><RouterView v-if="!store.liveMode || route.path!=='/welcome'"/><p v-else>Halaman demo tidak tersedia dalam mode API.</p></main>
       <footer class="app-footer">Mr. Management <span>Give Every Rupiah a Purpose.</span></footer>
     </div>
     <nav class="mobile-bottom" aria-label="Navigasi seluler">
