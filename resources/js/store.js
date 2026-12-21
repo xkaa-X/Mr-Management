@@ -97,7 +97,7 @@ export const useFinance = defineStore('finance', {
         },
         saveTransaction(data) {
             if (data.id) Object.assign(this.transactions.find(t => t.id === data.id),data);
-            else this.transactions.push({ ...data, id: id(), status: 'confirmed' });
+            else this.transactions.push({ ...data, id: id(), status: data.status || 'confirmed' });
             this.close(); this.notify('Transaksi berhasil disimpan');
         },
         importTransactions(rows) {

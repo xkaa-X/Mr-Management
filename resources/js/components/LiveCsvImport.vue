@@ -31,8 +31,11 @@ async function check() {
     busy.value=true; error.value='';
     try {
         const result=await api.importStatus(batch.value.id); batch.value=result.data;
-        if(['completed','failed','partial'].includes(batch.value.status)) {
-            await s.loadLive(); s.close(); s.notify('Status impor diperbarui');
+        if(batch.value.status==='completed') {
+            const count=batch.value.imported_rows;
+            try { await s.loadLive(); } finally { s.close(); s.notify(count+' transaksi diimpor'); }
+        } else if(batch.value.status==='failed') {
+            error.value='Impor gagal. Periksa berkas lalu coba kembali.';
         }
     } catch(e) { error.value=e.message; }
     finally { busy.value=false; }

@@ -24,7 +24,7 @@ test('transaction resource and form fields map to backend names', () => {
     assert.equal(row.name, 'Makan');
     assert.equal(row.category, 'needs');
     assert.deepEqual(transactionToPayload(row), {
-        financial_account_id: 2, budget_category_id: 3, type: 'expense',
+        financial_account_id: 2, budget_category_id: 3, type: 'expense', status: 'confirmed',
         amount: 25000, description: 'Makan', transaction_at: '2026-12-21',
     });
 });

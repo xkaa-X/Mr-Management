@@ -26,8 +26,10 @@ export const liveActions = {
         const sequence = ++this.loadSequence;
         this.remoteStatus = 'loading'; this.remoteError = '';
         try {
-            const [user, profileResponse, active, periods, accounts, cats, goals] = await Promise.all([
-                financeRequest('GET','/api/user'), api.profile(), api.activePeriod(), api.periods(), api.accounts(), api.categories(), api.wishlists(),
+            // The active-period endpoint can create a period on first use.
+            const active = await api.activePeriod();
+            const [user, profileResponse, periods, accounts, cats, goals] = await Promise.all([
+                financeRequest('GET','/api/user'), api.profile(), api.periods(), api.accounts(), api.categories(), api.wishlists(),
             ]);
             const p = data(profileResponse);
             const selected = asList(periods).find(x => x.id === periodId) || data(active);

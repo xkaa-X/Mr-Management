@@ -76,6 +76,7 @@ export function transactionToPayload(row) {
         ...(row.type === 'expense' ? { budget_category_id: row.categoryId } : {}),
         ...(row.type === 'refund' ? { original_transaction_id: row.originalId } : {}),
         type: row.type,
+        ...(row.status ? { status:row.status } : {}),
         amount: Number(row.amount),
         description: row.name,
         transaction_at: row.date,

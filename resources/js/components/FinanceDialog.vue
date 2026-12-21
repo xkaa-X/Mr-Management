@@ -13,7 +13,7 @@ watch(()=>s.modal, async value=>{
   previousFocus=document.activeElement;
   Object.keys(form).forEach(k=>delete form[k]); error.value='';
   const defaults={
-    transaction:{name:'',type:'expense',amount:'',category:'needs',date: s.liveMode && (isoToday()<s.activePeriod.start || isoToday()>s.activePeriod.end) ? s.activePeriod.start : isoToday(),account:s.accounts[0]?.name||'',toAccount:s.accounts[1]?.name||'',originalId:''},
+    transaction:{name:'',type:'expense',status:'confirmed',amount:'',category:'needs',date: s.liveMode && (isoToday()<s.activePeriod.start || isoToday()>s.activePeriod.end) ? s.activePeriod.start : isoToday(),account:s.accounts[0]?.name||'',toAccount:s.accounts[1]?.name||'',originalId:''},
     bill:{name:'',amount:'',category:'needs',due:isoToday(),frequency:'monthly',account:s.accounts[0]?.name||''},
     goal:{name:'',target:'',date:isoToday()}, goalEdit:{...(s.selected||{})},
     contribution:{amount:''}, account:{name:'',type:'Bank',suffix:'',opening:0},
@@ -104,6 +104,7 @@ function trap(e) {
             <label>Nama transaksi<input v-model="form.name" required maxlength="80" placeholder="Contoh: Makan siang"/></label>
             <div class="form-row"><label>Nominal (Rp)<input v-model.number="form.amount" type="number" min="1" step="1" required/></label><label>Tanggal<input v-model="form.date" type="date" required/></label></div>
             <label>Akun<select v-model="form.account"><option v-for="a in s.accounts" :key="a.id">{{a.name}}</option></select></label>
+            <label>Status<select v-model="form.status"><option value="confirmed">Terkonfirmasi</option><option value="pending">Menunggu</option><option value="cancelled">Dibatalkan</option></select></label>
             <label v-if="form.type==='expense'">Kategori<select v-model="form.category"><option v-for="c in categories" :key="c.key" :value="c.key">{{c.label}}</option></select></label>
             <label v-if="form.type==='transfer'">Akun tujuan<select v-model="form.toAccount" :disabled="s.liveMode && !!s.selected"><option v-for="a in s.accounts" :key="a.id">{{a.name}}</option></select></label>
             <label v-if="form.type==='refund'">Transaksi asal<select v-model="form.originalId" required><option value="">Pilih transaksi</option><option v-for="t in s.transactions.filter(t=>t.type==='expense')" :key="t.id" :value="t.id">{{t.name}} · {{money(t.amount)}}</option></select></label>

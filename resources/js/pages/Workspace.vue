@@ -16,7 +16,7 @@ const titles={
  reports:['Laporan Keuangan','Jelajahi pengeluaran berdasarkan kategori pada periode ini.'],
 };
 const filter=ref('all'), query=ref('');
-const txs=computed(()=>[...s.periodTransactions].filter(t=>(filter.value==='all'||t.type===filter.value)&&t.name.toLowerCase().includes(query.value.toLowerCase())).sort((a,b)=>b.date.localeCompare(a.date)));
+const txs=computed(()=>s.transactions.filter(t=>t.date>=s.activePeriod.start && t.date<=s.activePeriod.end && (filter.value==='all'||t.type===filter.value) && t.name.toLowerCase().includes(query.value.toLowerCase())).sort((a,b)=>b.date.localeCompare(a.date)));
 watch(()=>props.page,()=>{filter.value='all';query.value='';});
 const simIncome=ref(s.income), sim=ref({...s.allocations});
 const simTotal=computed(()=>Object.values(sim.value).reduce((a,b)=>a+Number(b||0),0));
@@ -90,7 +90,7 @@ const goalIcon=g=>g.icon==='Smartphone'?Smartphone:g.icon==='Laptop'?Laptop:Targ
           <label class="inline-search"><Search :size="16"/><input v-model="query" placeholder="Cari transaksi" aria-label="Cari transaksi"/></label></div>
         <button v-for="t in txs" :key="t.id" class="transaction-line row-button" @click="s.openTransaction(t)">
           <span class="category-icon" :class="t.type==='income'?'mint':t.type==='transfer'?'blue':t.category==='wants'?'violet':'peach'"><component :is="t.type==='transfer'?ArrowLeftRight:t.type==='income'?Wallet:ReceiptText" :size="19"/></span>
-          <span class="bill-info"><strong>{{t.name}}</strong><small>{{t.account}} · {{dateLabel(t.date)}} · {{({income:'Pemasukan',expense:'Pengeluaran',transfer:'Transfer',refund:'Refund'})[t.type]}}</small></span>
+          <span class="bill-info"><strong>{{t.name}}</strong><small>{{t.account}} · {{dateLabel(t.date)}} · {{({income:'Pemasukan',expense:'Pengeluaran',transfer:'Transfer',refund:'Refund'})[t.type]}}{{t.status!=='confirmed'?' · '+(t.status==='pending'?'Menunggu':'Dibatalkan'):''}}</small></span>
           <strong :class="t.type==='income'||t.type==='refund'?'positive':''">{{t.type==='expense'?'−':t.type==='income'||t.type==='refund'?'+':''}}{{money(t.amount)}}</strong>
         </button>
         <p v-if="!txs.length" class="empty">Tidak ada transaksi untuk filter ini.</p>
