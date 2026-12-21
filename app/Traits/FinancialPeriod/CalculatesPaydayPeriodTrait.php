@@ -16,16 +16,16 @@ trait CalculatesPaydayPeriodTrait
     {
         $clampedPayday = max(1, min(31, $paydayDay));
 
-        $currentMonthPayday = $this->resolvePaydayInMonth($referenceDate->year, $referenceDate->month, $clampedPayday);
+        $currentMonthPayday = $this->resolvePaydayInMonth($referenceDate->year, $referenceDate->month, $clampedPayday, $referenceDate->timezone);
 
         if ($referenceDate->lt($currentMonthPayday)) {
             $prevMonth = $referenceDate->subMonthNoOverflow();
-            $start = $this->resolvePaydayInMonth($prevMonth->year, $prevMonth->month, $clampedPayday);
+            $start = $this->resolvePaydayInMonth($prevMonth->year, $prevMonth->month, $clampedPayday, $referenceDate->timezone);
             $nextStart = $currentMonthPayday;
         } else {
             $start = $currentMonthPayday;
             $nextMonth = $start->addMonthNoOverflow();
-            $nextStart = $this->resolvePaydayInMonth($nextMonth->year, $nextMonth->month, $clampedPayday);
+            $nextStart = $this->resolvePaydayInMonth($nextMonth->year, $nextMonth->month, $clampedPayday, $referenceDate->timezone);
         }
 
         $end = $nextStart->subDay();
@@ -37,9 +37,9 @@ trait CalculatesPaydayPeriodTrait
         ];
     }
 
-    private function resolvePaydayInMonth(int $year, int $month, int $paydayDay): CarbonImmutable
+    private function resolvePaydayInMonth(int $year, int $month, int $paydayDay, mixed $timezone = null): CarbonImmutable
     {
-        $firstOfMonth = CarbonImmutable::create($year, $month, 1, 0, 0, 0);
+        $firstOfMonth = CarbonImmutable::create($year, $month, 1, 0, 0, 0, $timezone);
         $day = min($paydayDay, $firstOfMonth->daysInMonth);
 
         return $firstOfMonth->day($day);

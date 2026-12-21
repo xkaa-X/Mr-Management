@@ -6,7 +6,7 @@ import BrandMark from './components/BrandMark.vue';
 import FinanceDialog from './components/FinanceDialog.vue';
 import Entry from './pages/Entry.vue';
 import { useFinance } from './store';
-import { money, dateLabel, periodFor, shiftDate } from './services/finance';
+import { money, dateLabel, periodFor, shiftDate, isoToday } from './services/finance';
 const store = useFinance(), route = useRoute(), router = useRouter();
 const nav = [
   { path:'/', label:'Dashboard', icon:LayoutDashboard },
@@ -44,11 +44,25 @@ function keyHandler(e) {
 function outside() { menu.value=''; searchOpen.value=false; }
 watch(()=>route.path,()=>{ menu.value=''; mobileMenu.value=false; searchOpen.value=false; });
 watch(()=>store.theme,v=>{ document.documentElement.dataset.theme=v; },{immediate:true});
+function checkPeriodBoundary() {
+  if (!store.liveMode || store.remoteStatus !== 'ready' || !store.activePeriod?.end) return;
+  const today = isoToday();
+  if (today > store.activePeriod.end || today < store.activePeriod.start) {
+    store.loadLive().catch(() => {});
+  }
+}
+function onVisibility() {
+  if (document.visibilityState === 'visible') checkPeriodBoundary();
+}
 onMounted(()=>{
   window.addEventListener('keydown',keyHandler); document.addEventListener('click',outside);
+  window.addEventListener('focus',checkPeriodBoundary); document.addEventListener('visibilitychange',onVisibility);
   if(store.liveMode) store.loadLive().catch(()=>{});
 });
-onUnmounted(()=>{ window.removeEventListener('keydown',keyHandler); document.removeEventListener('click',outside); });
+onUnmounted(()=>{
+  window.removeEventListener('keydown',keyHandler); document.removeEventListener('click',outside);
+  window.removeEventListener('focus',checkPeriodBoundary); document.removeEventListener('visibilitychange',onVisibility);
+});
 </script>
 <template>
   <template v-if="store.liveMode && store.remoteStatus==='unauthenticated'">

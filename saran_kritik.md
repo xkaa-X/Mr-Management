@@ -1,10 +1,21 @@
 # Kritik Terbaru Mr. Management
 
-Dokumen ini memuat temuan terbaru berdasarkan pembacaan kode frontend. Verifikasi dampaknya dengan data contoh sebelum menutup setiap perbaikan.
+Dokumen ini memuat temuan terbaru berdasarkan pembacaan kode frontend dan backend. Verifikasi dampaknya dengan data contoh sebelum menutup setiap perbaikan.
 
 ## 1. Prioritas tinggi
 
-### 1.1 Ekspor CSV lintas halaman
+### 1.1 Pergantian periode keuangan otomatis
+
+Perhitungan siklus berdasarkan tanggal gajian sudah tersedia. Namun, `getOrCreateActivePeriod()` langsung mengembalikan periode berstatus `active` tanpa memeriksa tanggal akhirnya. Akibatnya, periode lama dapat tetap tampil setelah batasnya lewat. Scheduler yang ada menjalankan tagihan berulang dan belum menangani pergantian periode.
+
+- Periksa apakah tanggal saat ini masih berada dalam rentang periode aktif sesuai zona waktu profil.
+- Jika sudah lewat, tutup periode lama dan buat atau aktifkan periode yang sesuai dengan tanggal saat ini.
+- Cegah periode ganda saat beberapa permintaan datang bersamaan. Pertahankan riwayat transaksi lama.
+- Pastikan dashboard memuat periode baru saat aplikasi dibuka kembali atau melewati batas periode ketika halaman tetap terbuka.
+
+**Kriteria selesai** — untuk tanggal gajian 25, periode 25 November–24 Desember berganti menjadi 25 Desember–24 Januari pada 25 Desember. Uji sehari sebelum batas, tepat pada tanggal gajian, setelah beberapa bulan tidak digunakan, serta tanggal gajian 29–31 pada Februari dan tahun kabisat. Pastikan hanya satu periode aktif yang sesuai dan riwayat lama tetap tersedia.
+
+### 1.2 Ekspor CSV lintas halaman
 
 Ekspor saat ini mengambil transaksi yang sedang dimuat. Pada mode API, hasilnya dapat terbatas pada halaman aktif.
 
@@ -14,7 +25,7 @@ Ekspor saat ini mengambil transaksi yang sedang dimuat. Pada mode API, hasilnya 
 
 **Kriteria selesai** — ekspor dari riwayat lebih dari satu halaman menghasilkan seluruh baris yang sesuai filter.
 
-### 1.2 Kalender lintas periode
+### 1.3 Kalender lintas periode
 
 Pemuatan kalender memilih satu periode yang bertumpang tindih dengan rentang tampilan. Bulan yang mencakup beberapa periode berpotensi kehilangan acara.
 

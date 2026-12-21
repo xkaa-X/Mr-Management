@@ -10,6 +10,7 @@ use App\Traits\Dashboard\CachesDashboardTrait;
 use App\Traits\FinancialPeriod\CalculatesPaydayPeriodTrait;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -31,27 +32,53 @@ class FinancialPeriodService implements FinancialPeriodServiceInterface
 
     public function getOrCreateActivePeriod(int $userId): FinancialPeriod
     {
+        $profile = $this->profileRepository->findOrCreateForUser($userId);
+        $now = CarbonImmutable::now($profile->timezone ?: 'Asia/Jakarta')->startOfDay();
+        $todayStr = $now->toDateString();
+
         $active = $this->periodRepository->findActiveForUser($userId);
-        if ($active) {
+        if ($active && $todayStr >= $active->start_date->toDateString() && $todayStr <= $active->end_date->toDateString()) {
             return $active;
         }
 
-        $profile = $this->profileRepository->findOrCreateForUser($userId);
-        $now = CarbonImmutable::now($profile->timezone ?: 'Asia/Jakarta');
-        $range = $this->calculatePeriodRange($now, $profile->payday_day);
+        return DB::transaction(function () use ($userId, $profile, $now, $todayStr): FinancialPeriod {
+            $currentActive = $this->periodRepository->findActiveForUser($userId);
+            if ($currentActive) {
+                if ($todayStr >= $currentActive->start_date->toDateString() && $todayStr <= $currentActive->end_date->toDateString()) {
+                    return $currentActive;
+                }
+                $this->periodRepository->update($currentActive, ['status' => 'closed']);
+            }
 
-        $existing = $this->periodRepository->findByDateRange($userId, $range['start_date'], $range['end_date']);
-        if ($existing) {
-            return $this->periodRepository->update($existing, ['status' => 'active']);
-        }
+            $range = $this->calculatePeriodRange($now, $profile->payday_day);
+            $existing = $this->periodRepository->findByDateRange($userId, $range['start_date'], $range['end_date']);
+            if ($existing) {
+                $reactivated = $this->periodRepository->update($existing, ['status' => 'active']);
+                $this->forgetDashboardCache($userId, $reactivated->id);
 
-        return $this->periodRepository->create([
-            'user_id' => $userId,
-            'label' => $range['label'],
-            'start_date' => $range['start_date'],
-            'end_date' => $range['end_date'],
-            'status' => 'active',
-        ]);
+                return $reactivated;
+            }
+
+            try {
+                $created = $this->periodRepository->create([
+                    'user_id' => $userId,
+                    'label' => $range['label'],
+                    'start_date' => $range['start_date'],
+                    'end_date' => $range['end_date'],
+                    'status' => 'active',
+                ]);
+            } catch (UniqueConstraintViolationException) {
+                $existing = $this->periodRepository->findByDateRange($userId, $range['start_date'], $range['end_date']);
+                if (! $existing) {
+                    throw new NotFoundHttpException('Periode keuangan tidak dapat dibuat.');
+                }
+                $created = $this->periodRepository->update($existing, ['status' => 'active']);
+            }
+
+            $this->forgetDashboardCache($userId, $created->id);
+
+            return $created;
+        });
     }
 
     public function createPeriod(int $userId, array $data): FinancialPeriod
