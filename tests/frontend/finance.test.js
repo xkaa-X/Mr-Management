@@ -2,8 +2,8 @@ import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createPinia, setActivePinia } from 'pinia';
 import { useFinance } from '../../resources/js/store.js';
-import { periodFor, money, shiftDate, formatDots, parseDots } from '../../resources/js/services/finance.js';
-import { parseCsv, fingerprint } from '../../resources/js/services/csv.js';
+import { periodFor, money, shiftDate, formatDots, parseDots, parseRupiahStrict } from '../../resources/js/services/finance.js';
+import { parseCsv, fingerprint, buildTransactionsCsv } from '../../resources/js/services/csv.js';
 let store;
 function fresh() { setActivePinia(createPinia()); store=useFinance(); return store; }
 afterEach(()=>{if(store) clearTimeout(store._toastTimer);});
@@ -18,6 +18,17 @@ test('rupiah is formatted without decimals',()=>{
   assert.equal(formatDots('150000'),'150.000');
   assert.equal(formatDots('1.500.000'),'1.500.000');
   assert.equal(parseDots('150.000'),150000);
+  assert.equal(parseRupiahStrict('-1000').ok, false);
+  assert.equal(parseRupiahStrict('150.000').value, 150000);
+  assert.equal(parseRupiahStrict('150,5').ok, false);
+});
+test('CSV export includes UTF-8 BOM, sanitizes formulas, and preserves rows', () => {
+  const csv = buildTransactionsCsv([
+    { date: '2026-12-21', name: '=cmd|calc', type: 'expense', amount: 150000, account: 'Bank BCA', category: 'needs', status: 'confirmed' },
+  ]);
+  assert.ok(csv.startsWith('\uFEFF'));
+  assert.ok(csv.includes("'=cmd|calc"));
+  assert.ok(csv.includes('150000'));
 });
 test('transfers change account balances without changing income or expense',()=>{
   const s=fresh(), income=s.income, expense=s.expense, balance=s.balance;

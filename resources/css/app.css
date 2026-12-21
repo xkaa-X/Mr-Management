@@ -266,3 +266,6 @@ input:not([type=checkbox]),select { color:var(--text) }
 .sidebar { overflow-y:auto }
 .loading-indicator { width:26px; height:26px; border:3px solid var(--line); border-top-color:var(--primary); border-radius:50%; animation:spin .8s linear infinite }
 @keyframes spin { to { transform:rotate(360deg) } }
+.rupiah-input-wrap { display:grid; gap:4px }
+.pagination-bar { display:flex; align-items:center; justify-content:space-between; gap:12px; padding-top:12px; border-top:1px solid var(--line); flex-wrap:wrap }
+.progress > i { transition:width .35s cubic-bezier(.22,1,.36,1) }

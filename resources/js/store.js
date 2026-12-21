@@ -56,6 +56,7 @@ export const useFinance = defineStore('finance', {
         toast: '', modal: '', selected: null,
         liveMode, remoteStatus: liveMode ? (getAuthToken() ? 'loading' : 'unauthenticated') : 'demo', remoteError:'',
         loadSequence:0, remotePeriods:[], remoteCategories:[], remoteAllocations:[], remoteSummary:{}, remoteEvents:[],
+        txMeta: { current_page: 1, last_page: 1, total: 0 }, txFilters: { type: 'all', search: '' }, lastSyncedAt: '',
         ...(liveMode ? {
             profile:{name:'Pengguna',email:'',payday:25,currency:'IDR'},
             activePeriod:{id:null,start:current.start,end:current.end}, allocations:{needs:0,wants:0,savings:0,reserve:0},
@@ -67,7 +68,22 @@ export const useFinance = defineStore('finance', {
         income() { if(this.liveMode) return Number(this.remoteSummary.monthly_income || 0); return this.periodTransactions.filter(t => t.type === 'income').reduce((a,t) => a+t.amount,0); },
         expense() { if(this.liveMode) return Number(this.remoteSummary.total_expenses || 0); return this.periodTransactions.reduce((a,t) => a+(t.type === 'expense' ? t.amount : t.type === 'refund' ? -t.amount : 0),0); },
         allocated: s => s.liveMode ? Number(s.remoteSummary.allocated_budget || 0) : Object.values(s.allocations).reduce((a,b) => a+b,0),
-        categorySpend() { return Object.fromEntries(categories.map(c => [c.key,this.periodTransactions.reduce((a,t) => a+(t.category === c.key ? t.type === 'expense' ? t.amount : t.type === 'refund' ? -t.amount : 0 : 0),0)])); },
+        categorySpend() {
+            if (this.liveMode && Array.isArray(this.remoteSummary.category_breakdown)) {
+                const map = Object.fromEntries(categories.map(c => [c.key, 0]));
+                for (const row of this.remoteSummary.category_breakdown) {
+                    if (row.kind && map[row.kind] !== undefined) {
+                        map[row.kind] += Number(row.actual_amount || 0);
+                    }
+                }
+                const categorizedSum = Object.values(map).reduce((a, b) => a + b, 0);
+                map.uncategorized = Math.max(0, Number(this.remoteSummary.total_expenses || 0) - categorizedSum);
+                return map;
+            }
+            const map = Object.fromEntries(categories.map(c => [c.key, this.periodTransactions.reduce((a, t) => a + (t.category === c.key ? t.type === 'expense' ? t.amount : t.type === 'refund' ? -t.amount : 0 : 0), 0)]));
+            map.uncategorized = this.periodTransactions.reduce((a, t) => a + (!categories.some(c => c.key === t.category) ? (t.type === 'expense' ? t.amount : t.type === 'refund' ? -t.amount : 0) : 0), 0);
+            return map;
+        },
         balance() { if(this.liveMode) return Number(this.remoteSummary.total_balance || 0); return this.accounts.reduce((a,acc) => a+this.accountBalance(acc.name),0); },
         upcoming: s => s.bills.filter(b => b.status === 'planned' || b.status === 'overdue').sort((a,b) => a.due.localeCompare(b.due)),
     },
@@ -79,11 +95,14 @@ export const useFinance = defineStore('finance', {
             this.open(linked?'detail':'transaction',t);
         },
         close() { this.modal = ''; this.selected = null; },
-        accountBalance(name) {
-            const opening = this.accounts.find(a => a.name === name)?.opening || 0;
+        accountBalance(nameOrId) {
+            const acc = this.accounts.find(a => a.id === nameOrId || a.name === nameOrId);
+            if (this.liveMode && acc && acc.balance !== undefined) return Number(acc.balance || 0);
+            const opening = acc?.opening || 0;
+            const matchName = acc?.name ?? nameOrId;
             return opening + this.transactions.filter(t => t.status === 'confirmed').reduce((a,t) => {
-                if (t.type === 'transfer') return a+(t.account === name ? -t.amount : 0)+(t.toAccount === name ? t.amount : 0);
-                return a+(t.account === name ? (t.type === 'expense' ? -t.amount : t.amount) : 0);
+                if (t.type === 'transfer') return a+((t.accountId === acc?.id || t.account === matchName) ? -t.amount : 0)+((t.counterAccountId === acc?.id || t.toAccount === matchName) ? t.amount : 0);
+                return a+((t.accountId === acc?.id || t.account === matchName) ? (t.type === 'expense' ? -t.amount : t.amount) : 0);
             },0);
         },
         setPeriod(offset) {

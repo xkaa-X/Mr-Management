@@ -104,8 +104,12 @@ export const liveActions = {
             ]);
             const p = data(profileResponse);
             const selected = asList(periods).find(x => x.id === periodId) || data(active);
-            const [dashboard, allocation, transactions, bills, calendar] = await Promise.all([
-                api.dashboard(selected.id), api.allocations(selected.id), allTransactions(selected.id), api.bills(selected.id), api.calendar({period_id:selected.id}),
+            const [dashboard, allocation, transactionsPage, bills, calendar] = await Promise.all([
+                api.dashboard(selected.id),
+                api.allocations(selected.id),
+                api.transactions({ period_id: selected.id, per_page: 25, page: 1 }),
+                api.bills(selected.id),
+                api.calendar({ period_id: selected.id }),
             ]);
             if (sequence !== this.loadSequence) return;
             const u = data(user), summary = data(dashboard);
@@ -113,29 +117,42 @@ export const liveActions = {
             this.activePeriod = period(selected);
             this.remotePeriods = asList(periods).map(period);
             this.remoteCategories = asList(cats);
-            this.remoteSummary = summary.summary || {};
+            this.remoteSummary = {
+                ...(summary.summary || {}),
+                category_breakdown: summary.category_breakdown || [],
+                biggest_expense: summary.biggest_expense || null,
+            };
             this.remoteEvents = data(calendar).events || [];
             this.accounts = asList(accounts).map(a => ({
                 id:a.id, name:a.name, type:accountType(a.type), opening:a.opening_balance,
                 balance:a.current_balance ?? summary.accounts?.find(x=>x.id===a.id)?.balance ?? a.opening_balance,
                 suffix:a.masked_number || '',
             }));
-            this.transactions = transactions.map(t => ({
+            const billList = asList(bills);
+            this.transactions = asList(transactionsPage).map(t => ({
                 ...transactionFromResource(t),
-                billId:asList(bills).find(b=>b.transaction_id===t.id)?.id,
+                billId: billList.find(b => b.transaction_id === t.id)?.id,
             }));
+            this.txMeta = {
+                current_page: Number(transactionsPage.meta?.current_page || 1),
+                last_page: Number(transactionsPage.meta?.last_page || 1),
+                total: Number(transactionsPage.meta?.total ?? this.transactions.length),
+            };
             const allocations = data(allocation).allocations || [];
             this.remoteAllocations = allocations;
             this.allocations = Object.fromEntries(categories.map(c => [c.key, allocations.filter(a=>a.category?.kind===c.key || this.remoteCategories.find(k=>k.id===a.budget_category_id)?.kind===c.key).reduce((n,a)=>n+Number(a.planned_amount),0)]));
-            this.bills = asList(bills).map(b => ({
+            this.bills = billList.map(b => ({
                 id:b.id, name:b.template?.title || 'Tagihan', amount:b.expected_amount, due:b.due_date,
                 status:b.status, category:b.template?.category?.kind || '',
+                transactionId:b.transaction_id || null,
+                accountId:b.template?.financial_account_id || this.accounts[0]?.id || null,
                 account:b.template?.account?.name || this.accounts.find(a=>a.id===b.template?.financial_account_id)?.name || this.accounts[0]?.name || '',
             }));
             this.goals = asList(goals).map(g => ({
                 id:g.id, name:g.name, target:g.target_amount, saved:g.saved_amount, date:g.target_date,
                 icon:g.icon || 'Target', contributions:(g.contributions || []).map(c=>({...c,date:c.contributed_at})),
             }));
+            this.lastSyncedAt = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
             this.remoteStatus = 'ready';
         } catch (error) {
             if (sequence === this.loadSequence) {
@@ -160,25 +177,62 @@ export const liveActions = {
     categoryId(kind) {
         return this.remoteCategories.find(c=>c.kind===kind && c.is_preset)?.id || this.remoteCategories.find(c=>c.kind===kind)?.id;
     },
-    accountId(name) { return this.accounts.find(a=>a.name===name)?.id; },
-    accountBalance(name) { return Number(this.accounts.find(a=>a.name===name)?.balance || 0); },
+    accountId(nameOrId) {
+        return this.accounts.find(a => a.id === nameOrId || a.name === nameOrId)?.id;
+    },
+    accountBalance(nameOrId) {
+        return Number(this.accounts.find(a => a.id === nameOrId || a.name === nameOrId)?.balance || 0);
+    },
+    async loadTransactionsPage(page = 1, filters = {}) {
+        const query = {
+            period_id: this.activePeriod?.id,
+            per_page: 25,
+            page,
+            ...(filters.type && filters.type !== 'all' ? { type: filters.type } : {}),
+            ...(filters.search ? { search: filters.search } : {}),
+        };
+        const res = await api.transactions(query);
+        this.transactions = asList(res).map(t => ({
+            ...transactionFromResource(t),
+            billId: this.bills.find(b => b.transactionId === t.id)?.id,
+        }));
+        this.txMeta = {
+            current_page: Number(res.meta?.current_page || page),
+            last_page: Number(res.meta?.last_page || 1),
+            total: Number(res.meta?.total ?? this.transactions.length),
+        };
+    },
+    async loadCalendarRange(startDate, endDate) {
+        const matchingPeriod = this.remotePeriods.find(p => startDate <= p.end && endDate >= p.start);
+        const res = await api.calendar({
+            ...(matchingPeriod ? { period_id: matchingPeriod.id } : {}),
+            start_date: startDate,
+            end_date: endDate,
+        });
+        this.remoteEvents = data(res).events || [];
+    },
     async selectPeriod(id) {
         this.periodOffset = 0;
         try { await this.loadLive(id); } catch { /* visible error state */ }
     },
     saveTransaction(row) {
-        const payload = transactionToPayload({ ...row, accountId:this.accountId(row.account), counterAccountId:this.accountId(row.toAccount), categoryId:row.category===this.selected?.category ? (row.categoryId || this.categoryId(row.category)) : this.categoryId(row.category) });
+        const payload = transactionToPayload({
+            ...row,
+            accountId: row.accountId || this.accountId(row.account),
+            counterAccountId: row.counterAccountId || this.accountId(row.toAccount),
+            categoryId: row.category === this.selected?.category ? (row.categoryId || this.categoryId(row.category)) : this.categoryId(row.category),
+        });
         return this.mutate(() => row.id ? api.updateTransaction(row.id,payload) : api.createTransaction(payload), 'Transaksi berhasil disimpan');
     },
     deleteTransaction(id) { return this.mutate(()=>api.deleteTransaction(id),'Transaksi dihapus'); },
     saveBill(row) {
         return this.mutate(()=>api.createTemplate({
             title:row.name, amount:row.amount, budget_category_id:this.categoryId(row.category),
-            financial_account_id:this.accountId(row.account), due_day:Number(row.due.slice(-2)),
+            financial_account_id: row.accountId || this.accountId(row.account), due_day:Number(row.due.slice(-2)),
             frequency:row.frequency, next_due_date:row.due,
         }), 'Tagihan ditambahkan');
     },
-    payBill(row) { return this.mutate(()=>api.payBill(row.id,{ financial_account_id:this.accountId(row.account), paid_at:isoToday() }),'Pembayaran dicatat'); },
+    payBill(row) { return this.mutate(()=>api.payBill(row.id,{ financial_account_id: row.accountId || this.accountId(row.account), paid_at:isoToday() }),'Pembayaran dicatat'); },
     saveGoal(row) { return this.mutate(()=>api.createWishlist({ name:row.name,target_amount:row.target,target_date:row.date }),'Wishlist ditambahkan'); },
     updateGoal(goal,row) { return this.mutate(()=>api.updateWishlist(goal.id,{ name:row.name,target_amount:row.target,target_date:row.date }),'Wishlist diperbarui'); },
     contribute(goal,amount) { return this.mutate(()=>api.contribute(goal.id,{amount,source:'earmark',contributed_at:isoToday()}),'Kontribusi dicatat'); },

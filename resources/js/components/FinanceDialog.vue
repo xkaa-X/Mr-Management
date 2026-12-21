@@ -14,8 +14,8 @@ watch(()=>s.modal, async value=>{
   previousFocus=document.activeElement;
   Object.keys(form).forEach(k=>delete form[k]); error.value='';
   const defaults={
-    transaction:{name:'',type:'expense',status:'confirmed',amount:'',category:'needs',date: s.liveMode && (isoToday()<s.activePeriod.start || isoToday()>s.activePeriod.end) ? s.activePeriod.start : isoToday(),account:s.accounts[0]?.name||'',toAccount:s.accounts[1]?.name||'',originalId:''},
-    bill:{name:'',amount:'',category:'needs',due:isoToday(),frequency:'monthly',account:s.accounts[0]?.name||''},
+    transaction:{name:'',type:'expense',status:'confirmed',amount:'',category:'needs',date: s.liveMode && (isoToday()<s.activePeriod.start || isoToday()>s.activePeriod.end) ? s.activePeriod.start : isoToday(),accountId:s.accounts[0]?.id||'',account:s.accounts[0]?.name||'',counterAccountId:s.accounts[1]?.id||'',toAccount:s.accounts[1]?.name||'',originalId:''},
+    bill:{name:'',amount:'',category:'needs',due:isoToday(),frequency:'monthly',accountId:s.accounts[0]?.id||'',account:s.accounts[0]?.name||''},
     goal:{name:'',target:'',date:isoToday()}, goalEdit:{...(s.selected||{})},
     contribution:{amount:''}, account:{name:'',type:'Bank',suffix:'',opening:0},
     budget:{...s.allocations}, profile:{...s.profile}, apply:{...(s.selected||{})},
@@ -40,8 +40,12 @@ async function submitForm() {
   const f={...form};
   if(['transaction','bill','goal','goalEdit','account'].includes(s.modal) && !String(f.name||'').trim()) {error.value='Nama wajib diisi.';return;}
   if(s.modal==='transaction') {
-    if(!amount(f.amount) || !f.date || !f.account) {error.value='Lengkapi nominal, tanggal, dan akun.';return;}
-    if(f.type==='transfer' && (!f.toAccount || f.account===f.toAccount)) {error.value='Pilih dua akun yang berbeda.';return;}
+    const acc = s.accounts.find(a => a.id === f.accountId || a.name === f.account);
+    const toAcc = s.accounts.find(a => a.id === f.counterAccountId || a.name === f.toAccount);
+    if (acc) { f.accountId = acc.id; f.account = acc.name; }
+    if (toAcc) { f.counterAccountId = toAcc.id; f.toAccount = toAcc.name; }
+    if(!amount(f.amount) || !f.date || (!f.accountId && !f.account)) {error.value='Lengkapi nominal, tanggal, dan akun.';return;}
+    if(f.type==='transfer' && ((!f.counterAccountId && !f.toAccount) || (f.accountId && f.accountId===f.counterAccountId) || f.account===f.toAccount)) {error.value='Pilih dua akun yang berbeda.';return;}
     if(f.type==='refund' && !f.originalId) {error.value='Pilih transaksi asal untuk pengembalian dana.';return;}
     if(f.type==='refund') {
       const original=s.transactions.find(t=>t.id===f.originalId);
@@ -54,6 +58,8 @@ async function submitForm() {
     if(f.type==='transfer') f.category='transfer';
     f.amount=Number(f.amount); await s.saveTransaction(f);
   } else if(s.modal==='bill') {
+    const acc = s.accounts.find(a => a.id === f.accountId || a.name === f.account);
+    if (acc) { f.accountId = acc.id; f.account = acc.name; }
     if(!amount(f.amount)||!f.due) {error.value='Nominal dan tanggal wajib valid.';return;}
     f.amount=Number(f.amount); await s.saveBill(f);
   } else if(s.modal==='goal'||s.modal==='goalEdit') {
@@ -104,10 +110,10 @@ function trap(e) {
             <label>Jenis transaksi<select v-model="form.type" :disabled="s.liveMode && !!s.selected"><option value="expense">Pengeluaran</option><option value="income">Pemasukan</option><option value="transfer">Transfer antar akun</option><option value="refund">Pengembalian dana</option></select></label>
             <label>Nama transaksi<input v-model="form.name" required maxlength="80" placeholder="Contoh: Makan siang"/></label>
             <div class="form-row"><label>Nominal (Rp)<RupiahInput v-model="form.amount" :min="1" required/></label><label>Tanggal<input v-model="form.date" type="date" required/></label></div>
-            <label>Akun<select v-model="form.account"><option v-for="a in s.accounts" :key="a.id">{{a.name}}</option></select></label>
+            <label>Akun<select v-model="form.accountId"><option v-for="a in s.accounts" :key="a.id" :value="a.id">{{a.name}} · {{a.type}}{{a.suffix?' •••• '+a.suffix:''}}</option></select></label>
             <label>Status<select v-model="form.status"><option value="confirmed">Terkonfirmasi</option><option value="pending">Menunggu</option><option value="cancelled">Dibatalkan</option></select></label>
             <label v-if="form.type==='expense'">Kategori<select v-model="form.category"><option v-for="c in categories" :key="c.key" :value="c.key">{{c.label}}</option></select></label>
-            <label v-if="form.type==='transfer'">Akun tujuan<select v-model="form.toAccount" :disabled="s.liveMode && !!s.selected"><option v-for="a in s.accounts" :key="a.id">{{a.name}}</option></select></label>
+            <label v-if="form.type==='transfer'">Akun tujuan<select v-model="form.counterAccountId" :disabled="s.liveMode && !!s.selected"><option v-for="a in s.accounts" :key="a.id" :value="a.id">{{a.name}} · {{a.type}}{{a.suffix?' •••• '+a.suffix:''}}</option></select></label>
             <label v-if="form.type==='refund'">Transaksi asal<select v-model="form.originalId" required><option value="">Pilih transaksi</option><option v-for="t in s.transactions.filter(t=>t.type==='expense')" :key="t.id" :value="t.id">{{t.name}} · {{money(t.amount)}}</option></select></label>
           </template>
           <template v-else-if="s.modal==='bill'">
@@ -115,7 +121,7 @@ function trap(e) {
             <div class="form-row"><label>Nominal (Rp)<RupiahInput v-model="form.amount" :min="1" required/></label><label>Jatuh tempo<input v-model="form.due" type="date" required/></label></div>
             <label>Kategori<select v-model="form.category"><option v-for="c in categories" :key="c.key" :value="c.key">{{c.label}}</option></select></label>
             <label>Frekuensi<select v-model="form.frequency"><option value="monthly">Bulanan</option><option value="weekly">Mingguan</option></select></label>
-            <label>Akun pembayaran<select v-model="form.account"><option v-for="a in s.accounts" :key="a.id">{{a.name}}</option></select></label>
+            <label>Akun pembayaran<select v-model="form.accountId"><option v-for="a in s.accounts" :key="a.id" :value="a.id">{{a.name}} · {{a.type}}{{a.suffix?' •••• '+a.suffix:''}}</option></select></label>
             <p class="muted">Tagihan terencana akan masuk pengeluaran setelah pembayaran dicatat.</p>
           </template>
           <template v-else-if="s.modal==='goal'||s.modal==='goalEdit'">
@@ -134,7 +140,7 @@ function trap(e) {
           </template>
           <template v-else-if="s.modal==='budget'||s.modal==='apply'">
             <p class="muted">Pendapatan aktual periode ini {{money(s.income)}}.</p>
-            <label v-for="c in categories" :key="c.key">{{c.label}} (Rp)<RupiahInput v-model="form[c.key]" :min="0" required/></label>
+            <label v-for="c in categories" :key="c.key">{{c.label}} (Rp)<RupiahInput v-model="form[c.key]" :min="0" required/><small v-if="s.modal==='apply'" class="muted">Sebelum: {{money(s.allocations[c.key])}} → Sesudah: {{money(form[c.key])}}</small></label>
             <div class="form-summary">Total alokasi <strong>{{money(categories.reduce((a,c)=>a+Number(form[c.key]||0),0))}}</strong></div>
           </template>
           <template v-else-if="s.modal==='profile'">

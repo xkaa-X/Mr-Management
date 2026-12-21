@@ -1,6 +1,6 @@
 <script setup>
-import { computed } from 'vue';
-import { formatDots } from '../services/finance';
+import { computed, ref } from 'vue';
+import { formatDots, parseRupiahStrict } from '../services/finance';
 
 const props = defineProps({
   modelValue: { type: [Number, String], default: '' },
@@ -10,39 +10,44 @@ const props = defineProps({
   placeholder: { type: String, default: '0' },
 });
 
-const emit = defineEmits(['update:modelValue']);
+const emit = defineEmits(['update:modelValue', 'invalid']);
+const inputError = ref('');
 
 const displayValue = computed(() => {
   if (props.modelValue === '' || props.modelValue === null || props.modelValue === undefined) {
     return '';
   }
   const num = Number(props.modelValue);
-  if (!Number.isFinite(num)) return '';
+  if (!Number.isFinite(num) || num < 0) return '';
   if (num === 0 && props.min > 0) return '';
-  return Math.max(0, Math.trunc(num)).toLocaleString('id-ID');
+  return Math.trunc(num).toLocaleString('id-ID');
 });
 
 function onInput(event) {
   const input = event.target;
   const raw = input.value;
   const cursorFromEnd = raw.length - (input.selectionStart ?? raw.length);
-  const digits = raw.replace(/\D/g, '');
+  const parsed = parseRupiahStrict(raw);
 
-  if (!digits) {
+  if (!parsed.ok) {
+    inputError.value = parsed.error;
+    emit('invalid', parsed.error);
+    input.value = displayValue.value;
+    return;
+  }
+
+  inputError.value = '';
+  emit('invalid', '');
+
+  if (parsed.value === '') {
     input.value = '';
     emit('update:modelValue', props.min === 0 ? 0 : '');
     return;
   }
 
-  const parsed = Number(digits);
-  if (!Number.isSafeInteger(parsed)) {
-    input.value = displayValue.value;
-    return;
-  }
-
-  const formatted = formatDots(digits);
+  const formatted = formatDots(parsed.value);
   input.value = formatted;
-  emit('update:modelValue', parsed);
+  emit('update:modelValue', parsed.value);
 
   const nextCursor = Math.max(0, formatted.length - cursorFromEnd);
   requestAnimationFrame(() => {
@@ -52,14 +57,18 @@ function onInput(event) {
 </script>
 
 <template>
-  <input
-    type="text"
-    inputmode="numeric"
-    :value="displayValue"
-    :required="required"
-    :disabled="disabled"
-    :placeholder="placeholder"
-    autocomplete="off"
-    @input="onInput"
-  />
+  <span class="rupiah-input-wrap">
+    <input
+      type="text"
+      inputmode="numeric"
+      :value="displayValue"
+      :required="required"
+      :disabled="disabled"
+      :placeholder="placeholder"
+      :aria-invalid="Boolean(inputError)"
+      autocomplete="off"
+      @input="onInput"
+    />
+    <small v-if="inputError" class="form-error" role="alert">{{ inputError }}</small>
+  </span>
 </template>

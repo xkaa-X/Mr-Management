@@ -16,6 +16,23 @@ export const parseDots = value => {
     const digits = String(value ?? '').replace(/\D/g, '');
     return digits ? Number(digits) : 0;
 };
+export function parseRupiahStrict(raw) {
+    const text = String(raw ?? '').trim();
+    if (text === '') return { ok: true, value: '' };
+    if (text.includes('-')) return { ok: false, error: 'Nominal tidak boleh negatif.' };
+    if (text.includes(',') || /\.\d{1,2}$/.test(text.replace(/\.\d{3}/g, ''))) {
+        return { ok: false, error: 'Gunakan bilangan bulat rupiah tanpa desimal.' };
+    }
+    const stripped = text.replace(/\./g, '');
+    if (!/^\d+$/.test(stripped)) {
+        return { ok: false, error: 'Masukkan hanya angka rupiah yang valid.' };
+    }
+    const num = Number(stripped);
+    if (!Number.isSafeInteger(num)) {
+        return { ok: false, error: 'Nominal melebihi batas maksimum.' };
+    }
+    return { ok: true, value: num };
+}
 export const dateLabel = (value, options = { day: 'numeric', month: 'short', year: 'numeric' }) =>
     value && !Number.isNaN(Date.parse(value)) ? new Intl.DateTimeFormat('id-ID', options).format(new Date(value + 'T12:00:00')) : '—';
 export const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).reduce((a,p) => (a[p.type] = p.value,a), {});
