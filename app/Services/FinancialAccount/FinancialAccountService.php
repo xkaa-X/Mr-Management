@@ -58,7 +58,10 @@ class FinancialAccountService implements FinancialAccountServiceInterface
 
     public function updateAccount(int $userId, int $accountId, array $data): FinancialAccount
     {
-        $account = $this->getAccount($userId, $accountId);
+        $account = $this->accountRepository->findForUser($userId, $accountId);
+        if (! $account) {
+            throw new NotFoundHttpException('Akun keuangan tidak ditemukan.');
+        }
 
         if (array_key_exists('masked_number', $data)) {
             $data['masked_number'] = $this->maskAccountNumber($data['masked_number']);
@@ -73,7 +76,11 @@ class FinancialAccountService implements FinancialAccountServiceInterface
 
     public function deleteAccount(int $userId, int $accountId): void
     {
-        $account = $this->getAccount($userId, $accountId);
+        $account = $this->accountRepository->findForUser($userId, $accountId);
+        if (! $account) {
+            throw new NotFoundHttpException('Akun keuangan tidak ditemukan.');
+        }
+
         $this->accountRepository->delete($account);
         $this->forgetDashboardCache($userId);
     }
