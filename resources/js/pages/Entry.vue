@@ -1,86 +1,232 @@
 <script setup>
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { ArrowRight, ArrowLeft, Wallet, CalendarDays, ChartNoAxesCombined, UserRound, Landmark, PieChart } from 'lucide-vue-next';
+import { ArrowRight, ArrowLeft, Wallet, CalendarDays, ChartNoAxesCombined, Landmark, PieChart } from 'lucide-vue-next';
 import BrandMark from '../components/BrandMark.vue';
 import { useFinance } from '../store';
 import { categories, money, isoToday } from '../services/finance';
-const s=useFinance(), router=useRouter(), step=ref(0), mode=ref('welcome'), error=ref('');
-const name=ref(s.profile.name), email=ref(s.profile.email), password=ref(''), payday=ref(s.profile.payday);
-const account=ref(''), accountType=ref('Bank'), opening=ref(0), income=ref(0), allocation=ref({...s.allocations});
-const slides=[
- {icon:Wallet,title:'Beri setiap rupiah tujuan',text:'Rencanakan pemasukan dan bagi anggaran sesuai prioritasmu.'},
- {icon:CalendarDays,title:'Jadwal lebih teratur',text:'Pantau tagihan dan catat transaksi dalam satu kalender.'},
- {icon:ChartNoAxesCombined,title:'Lihat progresmu',text:'Ikuti ringkasan keuangan dan target tabungan dengan mudah.'},
+
+const s = useFinance();
+const router = useRouter();
+
+const step = ref(0);
+const mode = ref('welcome');
+const error = ref('');
+const busy = ref(false);
+
+const name = ref('');
+const email = ref('');
+const password = ref('');
+const passwordConfirmation = ref('');
+const payday = ref(25);
+
+const account = ref('Bank BCA');
+const accountType = ref('Bank');
+const opening = ref(0);
+const income = ref(0);
+const allocation = ref(Object.fromEntries(categories.map(c => [c.key, 0])));
+
+const slides = [
+  { icon: Wallet, title: 'Beri setiap rupiah tujuan', text: 'Rencanakan pemasukan dan bagi anggaran sesuai prioritasmu.' },
+  { icon: CalendarDays, title: 'Jadwal lebih teratur', text: 'Pantau tagihan dan catat transaksi dalam satu kalender.' },
+  { icon: ChartNoAxesCombined, title: 'Lihat progresmu', text: 'Ikuti ringkasan keuangan dan target tabungan dengan mudah.' },
 ];
-function authenticate() {
- password.value='';
- if(mode.value==='register') {mode.value='setup';step.value=0;}
- else {s.profile={...s.profile,name:name.value.trim(),email:email.value};router.push('/');s.notify('Dashboard demo dibuka');}
+
+async function authenticate() {
+  if (busy.value) return;
+  error.value = '';
+
+  if (s.liveMode) {
+    if (mode.value === 'register' && password.value !== passwordConfirmation.value) {
+      error.value = 'Konfirmasi password tidak cocok.';
+      return;
+    }
+
+    busy.value = true;
+    try {
+      if (mode.value === 'login') {
+        await s.loginUser({ email: email.value.trim(), password: password.value });
+        password.value = '';
+        router.push('/');
+      } else {
+        await s.registerUser({
+          name: name.value.trim(),
+          email: email.value.trim(),
+          password: password.value,
+          password_confirmation: passwordConfirmation.value,
+          payday_day: Number(payday.value) || 25,
+        });
+        password.value = '';
+        passwordConfirmation.value = '';
+        mode.value = 'setup';
+        step.value = 0;
+      }
+    } catch (e) {
+      error.value = e.message || 'Autentikasi gagal. Periksa kembali data Anda.';
+    } finally {
+      busy.value = false;
+    }
+    return;
+  }
+
+  password.value = '';
+  if (mode.value === 'register') {
+    mode.value = 'setup';
+    step.value = 0;
+  } else {
+    s.profile = { ...s.profile, name: name.value.trim() || s.profile.name, email: email.value };
+    router.push('/');
+    s.notify('Dashboard dibuka');
+  }
 }
-function next() {
- error.value='';
- if(step.value===0 && (!name.value.trim()||!email.value||payday.value<1||payday.value>31)) {error.value='Lengkapi profil keuangan.';return;}
- if(step.value===1 && (!account.value.trim()||s.accounts.some(a=>a.name.toLowerCase()===account.value.trim().toLowerCase())||!Number.isSafeInteger(Number(opening.value))||opening.value<0)) {error.value='Gunakan nama akun baru dan saldo awal yang valid.';return;}
- if(step.value<2) {step.value++;return;}
- const total=Object.values(allocation.value).reduce((a,b)=>a+Number(b),0);
- if(!Number.isSafeInteger(Number(income.value))||income.value<0||Object.values(allocation.value).some(v=>!Number.isSafeInteger(Number(v))||v<0)||total>s.income+Number(income.value)) {error.value='Alokasi tidak boleh melebihi pendapatan aktual.';return;}
- const changed=s.profile.payday!==Number(payday.value);
- s.profile={...s.profile,name:name.value.trim(),email:email.value,payday:Number(payday.value)};
- if(changed) s.setPeriod(0);
- s.saveAccount({name:account.value.trim(),type:accountType.value,suffix:'',opening:Number(opening.value)});
- if(Number(income.value)>0) s.transactions.push({id:globalThis.crypto?.randomUUID?.()||Math.random().toString(36).slice(2),name:'Pendapatan awal',amount:Number(income.value),type:'income',category:'income',date:isoToday(),account:account.value.trim(),status:'confirmed'});
- s.allocations=Object.fromEntries(Object.entries(allocation.value).map(([k,v])=>[k,Number(v)]));
- s.close();s.notify('Profil demo siap digunakan');router.push('/');
+
+async function nextSetup() {
+  if (busy.value) return;
+  error.value = '';
+
+  if (step.value === 0) {
+    if (!account.value.trim() || !Number.isSafeInteger(Number(opening.value)) || Number(opening.value) < 0) {
+      error.value = 'Masukkan nama akun dan saldo awal yang valid (rupiah bulat).';
+      return;
+    }
+    step.value = 1;
+    return;
+  }
+
+  const total = Object.values(allocation.value).reduce((a, b) => a + Number(b), 0);
+  if (
+    !Number.isSafeInteger(Number(income.value)) ||
+    Number(income.value) < 0 ||
+    Object.values(allocation.value).some(v => !Number.isSafeInteger(Number(v)) || Number(v) < 0) ||
+    total > Number(income.value)
+  ) {
+    error.value = 'Total alokasi tidak boleh melebihi pendapatan awal aktual.';
+    return;
+  }
+
+  if (s.liveMode) {
+    busy.value = true;
+    try {
+      await s.completeOnboarding({
+        accountName: account.value.trim(),
+        accountType: accountType.value,
+        openingBalance: Number(opening.value),
+        initialIncome: Number(income.value),
+        allocations: Object.fromEntries(Object.entries(allocation.value).map(([k, v]) => [k, Number(v)])),
+      });
+      router.push('/');
+    } catch (e) {
+      error.value = e.message || 'Gagal menyimpan pengaturan awal.';
+    } finally {
+      busy.value = false;
+    }
+    return;
+  }
+
+  s.saveAccount({ name: account.value.trim(), type: accountType.value, suffix: '', opening: Number(opening.value) });
+  if (Number(income.value) > 0) {
+    s.transactions.push({
+      id: globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2),
+      name: 'Pendapatan awal',
+      amount: Number(income.value),
+      type: 'income',
+      category: 'income',
+      date: isoToday(),
+      account: account.value.trim(),
+      status: 'confirmed',
+    });
+  }
+  s.allocations = Object.fromEntries(Object.entries(allocation.value).map(([k, v]) => [k, Number(v)]));
+  router.push('/');
+}
+
+async function skipSetup() {
+  if (busy.value || !s.liveMode) return;
+  busy.value = true;
+  try {
+    await s.loadLive();
+    router.push('/');
+  } catch (e) {
+    error.value = e.message || 'Gagal memuat dashboard.';
+  } finally {
+    busy.value = false;
+  }
 }
 </script>
+
 <template>
   <div class="entry-screen">
     <div class="entry-card">
       <div class="entry-brand"><BrandMark class="brand-mark"/><strong>Mr. Management</strong></div>
-      <template v-if="mode==='welcome'">
+
+      <template v-if="mode === 'welcome'">
         <div class="entry-art"><component :is="slides[step].icon" :size="56" :stroke-width="1.5"/></div>
-        <div class="entry-copy"><h1>{{slides[step].title}}</h1><p>{{slides[step].text}}</p></div>
-        <div class="slide-dots"><i v-for="(_,i) in slides" :key="i" :class="{selected:i===step}"></i></div>
-        <button class="button primary full" @click="step<2?step++:(mode='register',step=0)">Lanjut <ArrowRight :size="17"/></button>
-        <button class="button secondary full" @click="mode='login'">Masuk ke demo</button>
+        <div class="entry-copy"><h1>{{ slides[step].title }}</h1><p>{{ slides[step].text }}</p></div>
+        <div class="slide-dots"><i v-for="(_, i) in slides" :key="i" :class="{ selected: i === step }"></i></div>
+        <button class="button primary full" @click="step < 2 ? step++ : (mode = 'register', step = 0, error = '')">
+          {{ step < 2 ? 'Lanjut' : 'Buat Akun Baru' }} <ArrowRight :size="17"/>
+        </button>
+        <button class="button secondary full" @click="mode = 'login'; error = ''">Masuk ke Akun</button>
       </template>
-      <template v-else-if="mode==='login'||mode==='register'">
-        <div class="entry-copy"><h1>{{mode==='register'?'Buat profil demo':'Selamat datang kembali'}}</h1><p>{{mode==='register'?'Mulai perjalanan keuanganmu.':'Masuk ke pengalaman demo Mr. Management.'}}</p></div>
+
+      <template v-else-if="mode === 'login' || mode === 'register'">
+        <div class="entry-copy">
+          <h1>{{ mode === 'register' ? 'Buat Akun Baru' : 'Selamat Datang Kembali' }}</h1>
+          <p>{{ mode === 'register' ? 'Mulai kelola keuangan pribadimu secara terstruktur.' : 'Masuk untuk mengakses data keuanganmu.' }}</p>
+        </div>
         <form class="entry-form" @submit.prevent="authenticate">
-          <label v-if="mode==='register'">Nama<input v-model="name" required maxlength="40"/></label>
-          <label>Email<input v-model="email" type="email" required/></label>
-          <label>Password demo<input v-model="password" type="password" required minlength="4" autocomplete="off"/></label>
-          <small class="muted">Gunakan password contoh. Form ini belum terhubung ke layanan akun.</small>
-          <button class="button primary full">{{mode==='register'?'Daftar dan lanjut':'Masuk ke demo'}} <ArrowRight :size="17"/></button>
-        </form>
-        <button class="button secondary full" @click="mode=mode==='login'?'register':'login';password=''">{{mode==='login'?'Buat profil demo':'Sudah punya profil? Masuk'}}</button>
-        <button class="button full" @click="mode='welcome';step=0;password=''"><ArrowLeft :size="16"/> Kembali</button>
-      </template>
-      <template v-else>
-        <div class="entry-copy"><small class="section-kicker">LANGKAH {{step+1}} DARI 3</small><h1>{{['Profil keuangan','Akun awal','Pembagian awal'][step]}}</h1></div>
-        <div class="entry-art compact"><component :is="[UserRound,Landmark,PieChart][step]" :size="38"/></div>
-        <form class="entry-form" @submit.prevent="next">
-          <template v-if="step===0">
-            <label>Nama<input v-model="name" required maxlength="40"/></label>
-            <label>Email<input v-model="email" type="email" required/></label>
-            <label>Tanggal gajian<input v-model.number="payday" type="number" min="1" max="31" required/></label>
+          <template v-if="mode === 'register'">
+            <label>Nama Lengkap<input v-model="name" required minlength="2" maxlength="100" placeholder="Nama Anda" :disabled="busy"/></label>
           </template>
-          <template v-else-if="step===1">
-            <label>Nama akun baru<input v-model="account" required placeholder="Contoh: Tunai harian"/></label>
-            <label>Jenis akun<select v-model="accountType"><option>Bank</option><option>E-wallet</option><option>Cash</option></select></label>
-            <label>Saldo awal (Rp)<input v-model.number="opening" type="number" min="0" step="1" required/></label>
+          <label>Email<input v-model="email" type="email" required placeholder="nama@email.com" autocomplete="email" :disabled="busy"/></label>
+          <label>Password<input v-model="password" type="password" required minlength="8" :autocomplete="mode === 'login' ? 'current-password' : 'new-password'" placeholder="Min. 8 karakter (huruf besar, kecil, angka)" :disabled="busy"/></label>
+          <template v-if="mode === 'register'">
+            <label>Konfirmasi Password<input v-model="passwordConfirmation" type="password" required minlength="8" autocomplete="new-password" placeholder="Ulangi password" :disabled="busy"/></label>
+            <label>Tanggal Gajian (1–31)<input v-model.number="payday" type="number" min="1" max="31" required :disabled="busy"/></label>
+          </template>
+          <p v-if="error" class="form-error" role="alert">{{ error }}</p>
+          <button class="button primary full" :disabled="busy">
+            {{ busy ? 'Memproses…' : (mode === 'register' ? 'Daftar & Lanjutkan' : 'Masuk') }} <ArrowRight :size="17"/>
+          </button>
+        </form>
+        <button class="button secondary full" :disabled="busy" @click="mode = mode === 'login' ? 'register' : 'login'; password = ''; passwordConfirmation = ''; error = ''">
+          {{ mode === 'login' ? 'Belum punya akun? Daftar' : 'Sudah punya akun? Masuk' }}
+        </button>
+        <button class="button full" :disabled="busy" @click="mode = 'welcome'; step = 0; password = ''; passwordConfirmation = ''; error = ''">
+          <ArrowLeft :size="16"/> Kembali
+        </button>
+      </template>
+
+      <template v-else>
+        <div class="entry-copy">
+          <small class="section-kicker">LANGKAH {{ step + 1 }} DARI 2</small>
+          <h1>{{ ['Akun Sumber Dana Awal', 'Pendapatan & Pembagian Awal'][step] }}</h1>
+        </div>
+        <div class="entry-art compact"><component :is="[Landmark, PieChart][step]" :size="38"/></div>
+        <form class="entry-form" @submit.prevent="nextSetup">
+          <template v-if="step === 0">
+            <label>Nama Akun<input v-model="account" required placeholder="Contoh: Bank BCA / Tunai" :disabled="busy"/></label>
+            <label>Jenis Akun<select v-model="accountType" :disabled="busy"><option>Bank</option><option>E-wallet</option><option>Cash</option></select></label>
+            <label>Saldo Awal (Rp)<input v-model.number="opening" type="number" min="0" step="1" required :disabled="busy"/></label>
           </template>
           <template v-else>
-            <p class="muted">Pendapatan demo periode ini {{money(s.income)}}.</p>
-            <label>Pendapatan tambahan aktual (Rp)<input v-model.number="income" type="number" min="0" step="1" required/></label>
-            <label v-for="c in categories" :key="c.key">{{c.label}} (Rp)<input v-model.number="allocation[c.key]" type="number" min="0" step="1" required/></label>
+            <label>Pendapatan Awal Periode Ini (Rp)<input v-model.number="income" type="number" min="0" step="1" required :disabled="busy"/></label>
+            <label v-for="c in categories" :key="c.key">{{ c.label }} (Rp)<input v-model.number="allocation[c.key]" type="number" min="0" step="1" required :disabled="busy"/></label>
+            <small class="muted">Total alokasi saat ini: {{ money(Object.values(allocation).reduce((a, b) => a + Number(b || 0), 0)) }}</small>
           </template>
-          <p v-if="error" class="form-error" role="alert">{{error}}</p>
-          <button class="button primary full">{{step===2?'Buka dashboard':'Selanjutnya'}} <ArrowRight :size="16"/></button>
+          <p v-if="error" class="form-error" role="alert">{{ error }}</p>
+          <button class="button primary full" :disabled="busy">
+            {{ busy ? 'Menyimpan…' : (step === 1 ? 'Simpan & Buka Dashboard' : 'Selanjutnya') }} <ArrowRight :size="16"/>
+          </button>
         </form>
-        <button class="button secondary full" @click="step>0?step--:(mode='register')"><ArrowLeft :size="16"/> Kembali</button>
+        <button v-if="step > 0" class="button secondary full" :disabled="busy" @click="step--; error = ''">
+          <ArrowLeft :size="16"/> Kembali
+        </button>
+        <button v-if="s.liveMode" class="button full" :disabled="busy" @click="skipSetup">
+          Lewati & Masuk ke Dashboard
+        </button>
       </template>
+
       <small class="entry-note">Give Every Rupiah a Purpose.</small>
     </div>
   </div>

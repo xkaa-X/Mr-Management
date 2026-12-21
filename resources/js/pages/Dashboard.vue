@@ -28,7 +28,11 @@ function dueText(date) { const d=Math.round((new Date(date)-new Date(isoToday())
         <div class="popover-anchor" @click.stop>
           <button class="button secondary period-button" :aria-expanded="periodOpen" @click="periodOpen=!periodOpen"><CalendarDays :size="17"/>{{periodText}}<ChevronDown :size="15"/></button>
           <div v-if="periodOpen" class="popover period-pop">
-            <button v-for="offset in [-2,-1,0,1]" :key="offset" @click="store.setPeriod(offset);periodOpen=false"><span>{{({ '-2':'Dua periode lalu','-1':'Periode lalu','0':'Periode ini','1':'Periode berikutnya'})[offset]}}</span><small v-if="store.periodOffset===offset">Aktif</small></button>
+            <template v-if="store.liveMode">
+              <button v-for="p in store.remotePeriods" :key="p.id" @click="store.selectPeriod(p.id);periodOpen=false"><span>{{p.label||p.start}}</span><small v-if="store.activePeriod.id===p.id">Aktif</small></button>
+              <p v-if="!store.remotePeriods.length" class="muted">Belum ada periode.</p>
+            </template>
+            <button v-else v-for="offset in [-2,-1,0,1]" :key="offset" @click="store.setPeriod(offset);periodOpen=false"><span>{{({ '-2':'Dua periode lalu','-1':'Periode lalu','0':'Periode ini','1':'Periode berikutnya'})[offset]}}</span><small v-if="store.periodOffset===offset">Aktif</small></button>
           </div>
         </div>
         <button class="button primary" @click="store.open('transaction')"><Plus :size="18"/> Tambah Transaksi</button>

@@ -16,7 +16,7 @@ const titles={
  reports:['Laporan Keuangan','Jelajahi pengeluaran berdasarkan kategori pada periode ini.'],
 };
 const filter=ref('all'), query=ref('');
-const txs=computed(()=>[...s.periodTransactions].filter(t=>(filter.value==='all'||t.type===filter.value)&&t.name.toLowerCase().includes(query.value.toLowerCase())).sort((a,b)=>b.date.localeCompare(a.date)));
+const txs=computed(()=>s.transactions.filter(t=>t.date>=s.activePeriod.start && t.date<=s.activePeriod.end && (filter.value==='all'||t.type===filter.value) && t.name.toLowerCase().includes(query.value.toLowerCase())).sort((a,b)=>b.date.localeCompare(a.date)));
 watch(()=>props.page,()=>{filter.value='all';query.value='';});
 const simIncome=ref(s.income), sim=ref({...s.allocations});
 const simTotal=computed(()=>Object.values(sim.value).reduce((a,b)=>a+Number(b||0),0));
@@ -38,7 +38,9 @@ function changeMonth(n) {
  if(view.value==='week') {chosen.value=shiftDate(chosen.value,n*7);month.value=chosen.value.slice(0,7)+'-01';return;}
  const d=new Date(month.value+'T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+n);month.value=d.toISOString().slice(0,10);chosen.value=month.value;
 }
-const events=computed(()=>[
+const events=computed(()=>s.liveMode ? s.remoteEvents.filter(e=>e.date).map(e=>({
+ id:e.id,name:e.title,date:e.date,amount:e.amount,kind:e.marker==='actual'?'Actual':'Planned',type:e.type||e.kind,
+})) : [
  ...s.transactions.map(t=>({id:t.id,name:t.name,date:t.date,amount:t.amount,kind:'Actual',type:t.type})),
  ...s.bills.filter(b=>b.status==='planned'||b.status==='overdue').map(b=>({id:b.id,name:b.name,date:b.due,amount:b.amount,kind:'Planned',type:'bill'})),
 ]);
@@ -88,7 +90,7 @@ const goalIcon=g=>g.icon==='Smartphone'?Smartphone:g.icon==='Laptop'?Laptop:Targ
           <label class="inline-search"><Search :size="16"/><input v-model="query" placeholder="Cari transaksi" aria-label="Cari transaksi"/></label></div>
         <button v-for="t in txs" :key="t.id" class="transaction-line row-button" @click="s.openTransaction(t)">
           <span class="category-icon" :class="t.type==='income'?'mint':t.type==='transfer'?'blue':t.category==='wants'?'violet':'peach'"><component :is="t.type==='transfer'?ArrowLeftRight:t.type==='income'?Wallet:ReceiptText" :size="19"/></span>
-          <span class="bill-info"><strong>{{t.name}}</strong><small>{{t.account}} · {{dateLabel(t.date)}} · {{({income:'Pemasukan',expense:'Pengeluaran',transfer:'Transfer',refund:'Refund'})[t.type]}}</small></span>
+          <span class="bill-info"><strong>{{t.name}}</strong><small>{{t.account}} · {{dateLabel(t.date)}} · {{({income:'Pemasukan',expense:'Pengeluaran',transfer:'Transfer',refund:'Refund'})[t.type]}}{{t.status!=='confirmed'?' · '+(t.status==='pending'?'Menunggu':'Dibatalkan'):''}}</small></span>
           <strong :class="t.type==='income'||t.type==='refund'?'positive':''">{{t.type==='expense'?'−':t.type==='income'||t.type==='refund'?'+':''}}{{money(t.amount)}}</strong>
         </button>
         <p v-if="!txs.length" class="empty">Tidak ada transaksi untuk filter ini.</p>
@@ -155,14 +157,15 @@ const goalIcon=g=>g.icon==='Smartphone'?Smartphone:g.icon==='Laptop'?Laptop:Targ
           <div class="summary-row"><span>Email</span><strong>{{s.profile.email}}</strong></div>
           <div class="summary-row"><span>Tanggal gajian</span><strong>{{s.profile.payday}}</strong></div>
           <button class="button secondary" @click="s.open('profile')">Ubah Profil</button>
+          <button v-if="s.liveMode" class="button danger" @click="s.logoutUser()">Keluar dari Akun</button>
         </section>
         <section class="panel form-panel"><div class="panel-heading"><h2>Preferensi</h2><Settings :size="20"/></div>
           <div class="summary-row"><span>Mode tampilan</span><button class="button secondary" @click="s.theme=s.theme==='light'?'dark':'light'"><component :is="s.theme==='light'?Moon:Sun" :size="16"/>{{s.theme==='light'?'Mode Gelap':'Mode Terang'}}</button></div>
           <div class="summary-row"><span>Mata uang</span><strong>IDR (Rp)</strong></div>
-          <RouterLink class="button secondary" to="/welcome">Lihat alur onboarding</RouterLink>
+          <RouterLink v-if="!s.liveMode" class="button secondary" to="/welcome">Lihat alur onboarding</RouterLink>
         </section>
       </div>
-      <section class="panel form-panel about-panel"><div class="section-kicker">TENTANG APLIKASI</div><h2>Mr. Management</h2><p class="muted">Platform pengelolaan keuangan pribadi untuk merencanakan anggaran, mencatat transaksi, dan memantau tujuan tabungan.</p><strong>Give Every Rupiah a Purpose.</strong><p class="muted">Mode demo menggunakan data contoh dalam sesi browser ini.</p></section>
+      <section class="panel form-panel about-panel"><div class="section-kicker">TENTANG APLIKASI</div><h2>Mr. Management</h2><p class="muted">Platform pengelolaan keuangan pribadi untuk merencanakan anggaran, mencatat transaksi, dan memantau tujuan tabungan.</p><strong>Give Every Rupiah a Purpose.</strong><p class="muted">{{s.liveMode?'Data berasal dari layanan keuangan.':'Mode demo menggunakan data contoh dalam sesi browser ini.'}}</p></section>
     </template>
     <template v-else-if="page==='reports'">
       <div class="split-grid">
