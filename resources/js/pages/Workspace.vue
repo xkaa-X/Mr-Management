@@ -32,7 +32,10 @@ watch(query,()=>{
   clearTimeout(filterTimer);
   filterTimer=setTimeout(()=>fetchTxPage(1),300);
 });
-watch(()=>props.page,()=>{filter.value='all';query.value='';});
+watch(()=>props.page,p=>{
+ filter.value='all'; query.value='';
+ if(p==='calendar') refreshCalendarRange();
+},{immediate:true});
 const simIncome=ref(s.income), sim=ref({...s.allocations});
 const simTotal=computed(()=>Object.values(sim.value).reduce((a,b)=>a+Number(b||0),0));
 const month=ref(isoToday().slice(0,7)+'-01'), chosen=ref(isoToday()), view=ref('month');

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { formatDots, parseRupiahStrict } from '../services/finance';
 
 const props = defineProps({
@@ -13,6 +13,14 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'invalid']);
 const inputEl = ref(null);
 const inputError = ref('');
+
+watch(() => props.modelValue, () => {
+  if (inputError.value) {
+    inputError.value = '';
+    inputEl.value?.setCustomValidity?.('');
+    emit('invalid', '');
+  }
+});
 
 const displayValue = computed(() => {
   if (props.modelValue === '' || props.modelValue === null || props.modelValue === undefined) {
