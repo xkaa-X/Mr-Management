@@ -11,11 +11,11 @@ const store = useFinance(), route = useRoute(), router = useRouter();
 const nav = [
   { path:'/', label:'Dashboard', icon:LayoutDashboard },
   { path:'/budget', label:'Pembagian Keuangan', icon:PieChart },
-  { path:'/calendar', label:'Financial Calendar', icon:CalendarDays },
+  { path:'/calendar', label:'Kalender Keuangan', icon:CalendarDays },
   { path:'/transactions', label:'Catatan Transaksi', icon:ReceiptText },
   { path:'/wishlist', label:'Wishlist', icon:Heart },
-  { path:'/simulator', label:'Budget Simulator', icon:SlidersHorizontal },
-  { path:'/accounts', label:'My Accounts', icon:WalletCards },
+  { path:'/simulator', label:'Simulator Anggaran', icon:SlidersHorizontal },
+  { path:'/accounts', label:'Akun Saya', icon:WalletCards },
   { path:'/reports', label:'Laporan', icon:ChartNoAxesCombined },
 ];
 const menu = ref(''), mobileMenu = ref(false), search = ref(''), searchOpen = ref(false), searchInput = ref(null);

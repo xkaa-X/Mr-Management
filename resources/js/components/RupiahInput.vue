@@ -11,6 +11,7 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['update:modelValue', 'invalid']);
+const inputEl = ref(null);
 const inputError = ref('');
 
 const displayValue = computed(() => {
@@ -31,12 +32,13 @@ function onInput(event) {
 
   if (!parsed.ok) {
     inputError.value = parsed.error;
+    input.setCustomValidity(parsed.error);
     emit('invalid', parsed.error);
-    input.value = displayValue.value;
     return;
   }
 
   inputError.value = '';
+  input.setCustomValidity('');
   emit('invalid', '');
 
   if (parsed.value === '') {
@@ -59,6 +61,7 @@ function onInput(event) {
 <template>
   <span class="rupiah-input-wrap">
     <input
+      ref="inputEl"
       type="text"
       inputmode="numeric"
       :value="displayValue"

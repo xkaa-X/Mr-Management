@@ -39,3 +39,48 @@ test('live load exposes an error instead of falling back to demo data', async ()
         assert.equal(store.remoteError,'Layanan tidak tersedia');
     } finally { delete globalThis.mrManagementRequest; }
 });
+
+test('exportAllTransactions fetches all pages and loadCalendarRange merges overlapping periods', async () => {
+    globalThis.mrManagementRequest = async (method, path, { query } = {}) => {
+        if (path === '/api/transactions') {
+            const p = Number(query.page || 1);
+            return {
+                success: true,
+                data: [{ id: p, description: 'Tx ' + p, amount: p * 10000, type: 'expense', transaction_at: '2026-12-0' + p, status: 'confirmed' }],
+                meta: { current_page: p, last_page: 2, total: 2 },
+            };
+        }
+        if (path === '/api/calendar') {
+            const pid = Number(query.period_id);
+            return {
+                success: true,
+                data: {
+                    events: [
+                        { id: 'shared-1', title: 'Gajian', date: '2026-11-25', marker: 'planned', amount: null },
+                        { id: 'ev-' + pid, title: 'Tagihan ' + pid, date: '2026-12-05', marker: 'planned', amount: 50000 },
+                    ],
+                },
+            };
+        }
+        return { success: true, data: {} };
+    };
+    setActivePinia(createPinia());
+    const store = useFinance();
+    store.liveMode = true;
+    Object.assign(store, liveActions);
+    store.activePeriod = { id: 1, start: '2026-11-25', end: '2026-12-24' };
+    store.remotePeriods = [
+        { id: 1, start: '2026-11-25', end: '2026-12-24' },
+        { id: 2, start: '2026-12-25', end: '2027-01-24' },
+    ];
+    try {
+        const exported = await store.exportAllTransactions({ type: 'all', search: '' });
+        assert.equal(exported.length, 2);
+        assert.equal(exported[1].name, 'Tx 2');
+
+        await store.loadCalendarRange('2026-12-01', '2026-12-31');
+        assert.equal(store.remoteEvents.length, 3);
+    } finally {
+        delete globalThis.mrManagementRequest;
+    }
+});

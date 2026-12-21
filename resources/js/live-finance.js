@@ -203,14 +203,39 @@ export const liveActions = {
             total: Number(res.meta?.total ?? this.transactions.length),
         };
     },
+    async exportAllTransactions(filters = {}) {
+        const rows = [];
+        let page = 1;
+        let last = 1;
+        do {
+            const res = await api.transactions({
+                period_id: this.activePeriod?.id,
+                per_page: 100,
+                page,
+                ...(filters.type && filters.type !== 'all' ? { type: filters.type } : {}),
+                ...(filters.search ? { search: filters.search } : {}),
+            });
+            rows.push(...asList(res).map(t => transactionFromResource(t)));
+            last = Number(res.meta?.last_page || 1);
+            page++;
+        } while (page <= last && page <= 1000);
+        return rows;
+    },
     async loadCalendarRange(startDate, endDate) {
-        const matchingPeriod = this.remotePeriods.find(p => startDate <= p.end && endDate >= p.start);
-        const res = await api.calendar({
-            ...(matchingPeriod ? { period_id: matchingPeriod.id } : {}),
-            start_date: startDate,
-            end_date: endDate,
-        });
-        this.remoteEvents = data(res).events || [];
+        const overlapping = this.remotePeriods.filter(p => startDate <= p.end && endDate >= p.start);
+        const requests = overlapping.length
+            ? overlapping.map(p => api.calendar({ period_id: p.id, start_date: startDate, end_date: endDate }))
+            : [api.calendar({ start_date: startDate, end_date: endDate })];
+        const responses = await Promise.all(requests);
+        const merged = new Map();
+        for (const res of responses) {
+            for (const ev of (data(res).events || [])) {
+                if (!merged.has(ev.id)) {
+                    merged.set(ev.id, ev);
+                }
+            }
+        }
+        this.remoteEvents = Array.from(merged.values()).sort((a, b) => String(a.date).localeCompare(String(b.date)));
     },
     async selectPeriod(id) {
         this.periodOffset = 0;
