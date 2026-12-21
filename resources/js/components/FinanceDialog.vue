@@ -100,8 +100,8 @@ function onGoalImage(e) {
     e.target.value='';
     return;
   }
-  if(file.size > 1024 * 1024) {
-    error.value='Ukuran gambar maksimal 1 MB agar tetap ringan.';
+  if(file.size > 5 * 1024 * 1024) {
+    error.value='Ukuran gambar maksimal 5 MB.';
     e.target.value='';
     return;
   }
@@ -146,7 +146,7 @@ function trap(e) {
             <label>Nama wishlist<input v-model="form.name" required placeholder="Contoh: Laptop baru"/></label>
             <label>Target (Rp)<RupiahInput v-model="form.target" :min="1" required/></label>
             <label>Target tanggal<input v-model="form.date" type="date" required/></label>
-            <label>Gambar opsional (JPG/PNG/WebP, maks 1 MB)<input type="file" accept="image/jpeg,image/png,image/webp" @change="onGoalImage"/></label>
+            <label>Gambar opsional (JPG/PNG/WebP, maks 5 MB)<input type="file" accept="image/jpeg,image/png,image/webp" @change="onGoalImage"/></label>
             <img v-if="form.imagePreview || form.imageUrl" :src="form.imagePreview || form.imageUrl" alt="Preview wishlist" class="goal-preview"/>
           </template>
           <template v-else-if="s.modal==='contribution'">
