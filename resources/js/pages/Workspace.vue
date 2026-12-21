@@ -157,6 +157,7 @@ const goalIcon=g=>g.icon==='Smartphone'?Smartphone:g.icon==='Laptop'?Laptop:Targ
           <div class="summary-row"><span>Email</span><strong>{{s.profile.email}}</strong></div>
           <div class="summary-row"><span>Tanggal gajian</span><strong>{{s.profile.payday}}</strong></div>
           <button class="button secondary" @click="s.open('profile')">Ubah Profil</button>
+          <button v-if="s.liveMode" class="button danger" @click="s.logoutUser()">Keluar dari Akun</button>
         </section>
         <section class="panel form-panel"><div class="panel-heading"><h2>Preferensi</h2><Settings :size="20"/></div>
           <div class="summary-row"><span>Mode tampilan</span><button class="button secondary" @click="s.theme=s.theme==='light'?'dark':'light'"><component :is="s.theme==='light'?Moon:Sun" :size="16"/>{{s.theme==='light'?'Mode Gelap':'Mode Terang'}}</button></div>

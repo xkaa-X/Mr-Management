@@ -1,5 +1,5 @@
 import { createFinanceApi, transactionFromResource, transactionToPayload } from './services/finance-api.js';
-import { financeRequest } from './services/finance-transport.js';
+import { clearAuthToken, financeRequest, getAuthToken, setAuthToken } from './services/finance-transport.js';
 import { categories, isoToday } from './services/finance.js';
 
 const api = createFinanceApi(financeRequest);
@@ -22,7 +22,78 @@ async function allTransactions(periodId) {
 }
 
 export const liveActions = {
+    async loginUser(credentials) {
+        const result = await api.login(credentials);
+        const token = result?.data?.token;
+        if (!token) throw new Error('Token autentikasi tidak diterima.');
+        setAuthToken(token);
+        await this.loadLive();
+        this.notify('Berhasil masuk');
+    },
+    async registerUser(payload) {
+        const result = await api.register(payload);
+        const token = result?.data?.token;
+        if (!token) throw new Error('Token autentikasi tidak diterima.');
+        setAuthToken(token);
+        return result.data;
+    },
+    async completeOnboarding({ accountName, accountType, openingBalance, initialIncome, allocations }) {
+        const active = await api.activePeriod();
+        const activePeriodId = data(active).id;
+        const accRes = await api.createAccount({
+            name: accountName,
+            type: accountType.toLowerCase(),
+            opening_balance: Number(openingBalance) || 0,
+        });
+        const accId = data(accRes).id;
+        if (Number(initialIncome) > 0 && accId) {
+            await api.createTransaction({
+                financial_period_id: activePeriodId,
+                financial_account_id: accId,
+                type: 'income',
+                status: 'confirmed',
+                amount: Number(initialIncome),
+                description: 'Pendapatan awal',
+                transaction_at: isoToday(),
+            });
+            const catsRes = await api.categories();
+            const cats = asList(catsRes);
+            const rows = categories
+                .map(c => {
+                    const cat = cats.find(k => k.kind === c.key && k.is_preset) || cats.find(k => k.kind === c.key);
+                    return cat ? { budget_category_id: cat.id, planned_amount: Number(allocations[c.key]) || 0 } : null;
+                })
+                .filter(Boolean);
+            const totalAlloc = rows.reduce((n, r) => n + r.planned_amount, 0);
+            if (rows.length && totalAlloc > 0) {
+                await api.applySimulation({ confirmed: true, financial_period_id: activePeriodId, allocations: rows });
+            }
+        }
+        await this.loadLive();
+        this.notify('Akun & profil keuangan siap digunakan');
+    },
+    async logoutUser() {
+        try { await api.logout(); } catch { /* ignore if token already expired */ }
+        clearAuthToken();
+        this.remoteStatus = 'unauthenticated';
+        this.remoteError = '';
+        this.transactions = [];
+        this.accounts = [];
+        this.bills = [];
+        this.goals = [];
+        this.remotePeriods = [];
+        this.remoteAllocations = [];
+        this.remoteSummary = {};
+        this.remoteEvents = [];
+        this.profile = { name: 'Pengguna', email: '', payday: 25, currency: 'IDR' };
+        this.notify('Anda telah keluar');
+    },
     async loadLive(periodId = this.activePeriod?.id) {
+        if (typeof globalThis.mrManagementRequest !== 'function' && !getAuthToken()) {
+            this.remoteStatus = 'unauthenticated';
+            this.remoteError = '';
+            return;
+        }
         const sequence = ++this.loadSequence;
         this.remoteStatus = 'loading'; this.remoteError = '';
         try {
@@ -68,8 +139,14 @@ export const liveActions = {
             this.remoteStatus = 'ready';
         } catch (error) {
             if (sequence === this.loadSequence) {
-                this.remoteStatus = 'error';
-                this.remoteError = error.message || 'Data keuangan gagal dimuat.';
+                if (error.status === 401) {
+                    clearAuthToken();
+                    this.remoteStatus = 'unauthenticated';
+                    this.remoteError = '';
+                } else {
+                    this.remoteStatus = 'error';
+                    this.remoteError = error.message || 'Data keuangan gagal dimuat.';
+                }
             }
             throw error;
         }

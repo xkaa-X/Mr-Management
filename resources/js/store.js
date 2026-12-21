@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { categories, isoToday, periodFor, shiftDate } from './services/finance.js';
 import { liveActions } from './live-finance.js';
+import { getAuthToken } from './services/finance-transport.js';
 export const liveMode = import.meta.env?.VITE_FINANCE_MODE === 'demo'
     ? false
     : import.meta.env?.VITE_FINANCE_MODE === 'live' || Boolean(import.meta.env?.PROD);
@@ -53,7 +54,7 @@ export const useFinance = defineStore('finance', {
             { id: 'laptop', name: 'Laptop kerja', target: 12000000, saved: 1500000, date: shiftDate(now,240), icon: 'Laptop', contributions: [] },
         ],
         toast: '', modal: '', selected: null,
-        liveMode, remoteStatus: liveMode ? 'loading' : 'demo', remoteError:'',
+        liveMode, remoteStatus: liveMode ? (getAuthToken() ? 'loading' : 'unauthenticated') : 'demo', remoteError:'',
         loadSequence:0, remotePeriods:[], remoteCategories:[], remoteAllocations:[], remoteSummary:{}, remoteEvents:[],
         ...(liveMode ? {
             profile:{name:'Pengguna',email:'',payday:25,currency:'IDR'},

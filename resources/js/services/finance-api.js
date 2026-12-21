@@ -7,6 +7,9 @@ export function createFinanceApi(request) {
     const remove = path => request('DELETE', path, {});
     const idPath = (path, id) => `${path}/${encodeURIComponent(id)}`;
     return {
+        register: body => post('/api/register', body),
+        login: body => post('/api/login', body),
+        logout: () => post('/api/logout', {}),
         profile: () => get('/api/financial-profile'),
         updateProfile: body => patch('/api/financial-profile', body),
         periods: () => get('/api/financial-periods'),

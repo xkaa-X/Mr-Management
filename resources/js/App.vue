@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { LayoutDashboard, PieChart, CalendarDays, ReceiptText, Heart, SlidersHorizontal, WalletCards, Settings, ChartNoAxesCombined, Search, Bell, Sun, Moon, ChevronDown, ChevronLeft, ChevronRight, Menu, X, House, CircleDollarSign, MoreHorizontal, Check, ArrowUpRight } from 'lucide-vue-next';
 import BrandMark from './components/BrandMark.vue';
 import FinanceDialog from './components/FinanceDialog.vue';
+import Entry from './pages/Entry.vue';
 import { useFinance } from './store';
 import { money, dateLabel, periodFor, shiftDate } from './services/finance';
 const store = useFinance(), route = useRoute(), router = useRouter();
@@ -50,11 +51,20 @@ onMounted(()=>{
 onUnmounted(()=>{ window.removeEventListener('keydown',keyHandler); document.removeEventListener('click',outside); });
 </script>
 <template>
-  <div v-if="store.liveMode && store.remoteStatus!=='ready'" class="entry-screen">
+  <template v-if="store.liveMode && store.remoteStatus==='unauthenticated'">
+    <Entry/>
+    <div v-if="store.toast" class="toast" role="status"><Check :size="17"/>{{store.toast}}</div>
+  </template>
+  <div v-else-if="store.liveMode && store.remoteStatus!=='ready'" class="entry-screen">
     <section class="entry-card" role="status">
       <div class="entry-brand"><BrandMark class="brand-mark"/><strong>Mr. Management</strong></div>
       <template v-if="store.remoteStatus==='loading'"><div class="loading-indicator"></div><p class="muted">Memuat data keuangan…</p></template>
-      <template v-else><h2>Data belum tersedia</h2><p class="muted">{{store.remoteError}}</p><button class="button primary" @click="store.loadLive().catch(()=>{})">Coba lagi</button></template>
+      <template v-else>
+        <h2>Data belum tersedia</h2>
+        <p class="muted">{{store.remoteError}}</p>
+        <button class="button primary full" @click="store.loadLive().catch(()=>{})">Coba lagi</button>
+        <button class="button secondary full" @click="store.logoutUser()">Kembali ke halaman masuk</button>
+      </template>
     </section>
   </div>
   <div v-else-if="route.path==='/welcome' && !store.liveMode"><RouterView/><FinanceDialog/><div v-if="store.toast" class="toast" role="status">{{ store.toast }}</div></div>
