@@ -80,6 +80,15 @@ test('exportAllTransactions fetches all pages and loadCalendarRange merges overl
 
         await store.loadCalendarRange('2026-12-01', '2026-12-31');
         assert.equal(store.remoteEvents.length, 3);
+
+        // If one overlapping period request fails, loadCalendarRange rejects clearly
+        globalThis.mrManagementRequest = async (method, path, { query } = {}) => {
+            if (path === '/api/calendar' && Number(query.period_id) === 2) {
+                throw new Error('Gagal memuat periode 2');
+            }
+            return { success: true, data: { events: [] } };
+        };
+        await assert.rejects(store.loadCalendarRange('2026-12-01', '2026-12-31'), /Gagal memuat periode 2/);
     } finally {
         delete globalThis.mrManagementRequest;
     }

@@ -194,19 +194,23 @@ class FinancialCoreTest extends TestCase
             ], ['Accept' => 'application/json'])
             ->assertStatus(422);
 
-        // Accept valid PNG image, store only path in DB
+        // Accept valid PNG image + thumbnail, store only paths in DB
         $tinyPng = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
         $png = UploadedFile::fake()->createWithContent('laptop.png', $tinyPng);
+        $thumb = UploadedFile::fake()->createWithContent('thumb.png', $tinyPng);
         $created = $this->actingAs($this->user, 'sanctum')
             ->post('/api/wishlists', [
                 'name' => 'Laptop Kerja',
                 'target_amount' => 10000000,
                 'image' => $png,
+                'thumbnail' => $thumb,
             ], ['Accept' => 'application/json'])
             ->assertStatus(201);
 
         $imagePath = $created->json('data.image_path');
+        $thumbUrl = $created->json('data.thumbnail_url');
         $this->assertNotEmpty($imagePath);
+        $this->assertStringContainsString('/thumbs/', $thumbUrl);
         Storage::disk('public')->assertExists($imagePath);
 
         // Delete removes file from storage

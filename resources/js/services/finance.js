@@ -137,8 +137,29 @@ export function parseRupiahStrict(raw) {
 }
 export const dateLabel = (value, options = { day: 'numeric', month: 'short', year: 'numeric' }) =>
     value && !Number.isNaN(Date.parse(value)) ? new Intl.DateTimeFormat('id-ID', options).format(new Date(value + 'T12:00:00')) : '—';
-export const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).reduce((a,p) => (a[p.type] = p.value,a), {});
-export function isoToday() { const d = today(); return `${d.year}-${d.month}-${d.day}`; }
+export const today = (timeZone = 'Asia/Jakarta') => new Intl.DateTimeFormat('en-CA', { timeZone: timeZone || 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).reduce((a,p) => (a[p.type] = p.value,a), {});
+export function isoToday(timeZone = 'Asia/Jakarta') { const d = today(timeZone); return `${d.year}-${d.month}-${d.day}`; }
+export function createImageThumbnail(file, maxWidth = 480) {
+    if (typeof document === 'undefined' || typeof createImageBitmap !== 'function') return Promise.resolve(null);
+    return createImageBitmap(file).then(bitmap => {
+        const scale = Math.min(1, maxWidth / Math.max(1, bitmap.width));
+        const width = Math.max(1, Math.round(bitmap.width * scale));
+        const height = Math.max(1, Math.round(bitmap.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) { bitmap.close?.(); return null; }
+        ctx.drawImage(bitmap, 0, 0, width, height);
+        bitmap.close?.();
+        return new Promise(resolve => {
+            canvas.toBlob(blob => {
+                if (!blob) return resolve(null);
+                resolve(new File([blob], 'thumb.webp', { type: 'image/webp' }));
+            }, 'image/webp', 0.82);
+        });
+    }).catch(() => null);
+}
 export function shiftDate(date, days) {
     const d = new Date(date + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0,10);
 }

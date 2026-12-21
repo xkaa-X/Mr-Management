@@ -29,7 +29,7 @@ const seed = [
 const id = () => globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2);
 export const useFinance = defineStore('finance', {
     state: () => ({
-        profile: { name: 'Kaa', email: 'kaa@example.com', payday: 25, currency: 'IDR' },
+        profile: { name: 'Kaa', email: 'kaa@example.com', payday: 25, currency: 'IDR', timezone: 'Asia/Jakarta' },
         theme: 'light', activePeriod: current, periodOffset: 0, allocationsByPeriod: {},
         allocations: { needs: 5000000, wants: 1500000, savings: 2000000, reserve: 1500000 },
         transactions: [
@@ -55,10 +55,10 @@ export const useFinance = defineStore('finance', {
         ],
         toast: '', modal: '', selected: null,
         liveMode, remoteStatus: liveMode ? (getAuthToken() ? 'loading' : 'unauthenticated') : 'demo', remoteError:'',
-        loadSequence:0, remotePeriods:[], remoteCategories:[], remoteAllocations:[], remoteSummary:{}, remoteEvents:[],
+        loadSequence:0, pinnedPeriodId:null, remotePeriods:[], remoteCategories:[], remoteAllocations:[], remoteSummary:{}, remoteEvents:[],
         txMeta: { current_page: 1, last_page: 1, total: 0 }, txFilters: { type: 'all', search: '' }, lastSyncedAt: '',
         ...(liveMode ? {
-            profile:{name:'Pengguna',email:'',payday:25,currency:'IDR'},
+            profile:{name:'Pengguna',email:'',payday:25,currency:'IDR',timezone:'Asia/Jakarta'},
             activePeriod:{id:null,start:current.start,end:current.end}, allocations:{needs:0,wants:0,savings:0,reserve:0},
             transactions:[], accounts:[], bills:[], templates:[], goals:[],
         } : {}),

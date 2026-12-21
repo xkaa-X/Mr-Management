@@ -88,7 +88,7 @@ export const liveActions = {
         this.profile = { name: 'Pengguna', email: '', payday: 25, currency: 'IDR' };
         this.notify('Anda telah keluar');
     },
-    async loadLive(periodId = this.activePeriod?.id) {
+    async loadLive(periodId = this.pinnedPeriodId) {
         if (typeof globalThis.mrManagementRequest !== 'function' && !getAuthToken()) {
             this.remoteStatus = 'unauthenticated';
             this.remoteError = '';
@@ -97,13 +97,15 @@ export const liveActions = {
         const sequence = ++this.loadSequence;
         this.remoteStatus = 'loading'; this.remoteError = '';
         try {
-            // The active-period endpoint can create a period on first use.
+            // The active-period endpoint can create or roll over a period on first use.
             const active = await api.activePeriod();
             const [user, profileResponse, periods, accounts, cats, goals] = await Promise.all([
                 financeRequest('GET','/api/user'), api.profile(), api.periods(), api.accounts(), api.categories(), api.wishlists(),
             ]);
             const p = data(profileResponse);
-            const selected = asList(periods).find(x => x.id === periodId) || data(active);
+            const activeData = data(active);
+            const selected = (periodId ? asList(periods).find(x => x.id === periodId) : null) || activeData;
+            this.pinnedPeriodId = selected.id === activeData.id ? null : selected.id;
             const [dashboard, allocation, transactionsPage, bills, calendar] = await Promise.all([
                 api.dashboard(selected.id),
                 api.allocations(selected.id),
@@ -113,7 +115,7 @@ export const liveActions = {
             ]);
             if (sequence !== this.loadSequence) return;
             const u = data(user), summary = data(dashboard);
-            this.profile = { name:u.name || 'Pengguna', email:u.email || '', payday:p.payday_day, currency:p.currency_code };
+            this.profile = { name:u.name || 'Pengguna', email:u.email || '', payday:p.payday_day, currency:p.currency_code, timezone:p.timezone || 'Asia/Jakarta' };
             this.activePeriod = period(selected);
             this.remotePeriods = asList(periods).map(period);
             this.remoteCategories = asList(cats);
@@ -151,6 +153,7 @@ export const liveActions = {
             this.goals = asList(goals).map(g => ({
                 id:g.id, name:g.name, target:g.target_amount, saved:g.saved_amount, date:g.target_date,
                 imageUrl: g.image_url || null,
+                thumbnailUrl: g.thumbnail_url || g.image_url || null,
                 icon:g.icon || 'Target', contributions:(g.contributions || []).map(c=>({...c,date:c.contributed_at})),
             }));
             this.lastSyncedAt = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
@@ -219,6 +222,9 @@ export const liveActions = {
             last = Number(res.meta?.last_page || 1);
             page++;
         } while (page <= last && page <= 1000);
+        if (page <= last) {
+            throw new Error('Data melebihi batas maksimum 100.000 baris. Gunakan filter atau pencarian untuk mempersempit hasil ekspor.');
+        }
         return rows;
     },
     async loadCalendarRange(startDate, endDate) {
@@ -239,6 +245,7 @@ export const liveActions = {
     },
     async selectPeriod(id) {
         this.periodOffset = 0;
+        this.pinnedPeriodId = id;
         try { await this.loadLive(id); } catch { /* visible error state */ }
     },
     saveTransaction(row) {
@@ -267,6 +274,7 @@ export const liveActions = {
             body.append('target_amount', String(row.target));
             if (row.date) body.append('target_date', row.date);
             body.append('image', row.imageFile);
+            if (row.thumbnailFile) body.append('thumbnail', row.thumbnailFile);
         }
         return this.mutate(()=>api.createWishlist(body),'Wishlist ditambahkan');
     },
@@ -278,6 +286,7 @@ export const liveActions = {
             body.append('target_amount', String(row.target));
             if (row.date) body.append('target_date', row.date);
             body.append('image', row.imageFile);
+            if (row.thumbnailFile) body.append('thumbnail', row.thumbnailFile);
         }
         return this.mutate(()=>api.updateWishlist(goal.id, body),'Wishlist diperbarui');
     },

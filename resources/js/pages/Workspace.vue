@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { House, Heart, PiggyBank, Shield, Plus, CalendarDays, ChevronLeft, ChevronRight, ReceiptText, Wallet, Landmark, Smartphone, Laptop, Target, SlidersHorizontal, CheckCircle2, ArrowRight, ArrowUpRight, Settings, UserRound, Sun, Moon, ChartNoAxesCombined, CircleDollarSign, Banknote, ArrowLeftRight, Search, Pencil } from 'lucide-vue-next';
 import { useFinance } from '../store';
 import { categories, money, dateLabel, isoToday, shiftDate } from '../services/finance';
@@ -80,7 +80,9 @@ const report=computed(()=>{
  if((s.categorySpend.uncategorized||0)>0) base.push({key:'uncategorized',label:'Tanpa Kategori',color:'#8f97b0',amount:s.categorySpend.uncategorized});
  return base;
 });
-const exporting=ref(false), invalidSim=ref('');
+const exporting=ref(false), simInvalidFields=reactive({});
+const firstSimInvalid=computed(()=>Object.values(simInvalidFields).find(Boolean)||'');
+function setSimInvalid(key, msg) { if (msg) simInvalidFields[key]=msg; else delete simInvalidFields[key]; }
 async function exportCsv() {
  if(exporting.value) return;
  exporting.value=true;
@@ -89,13 +91,23 @@ async function exportCsv() {
     ? await s.exportAllTransactions({ type: filter.value, search: query.value.trim() })
     : txs.value;
   if(!rows.length) { s.notify('Tidak ada data transaksi pada cakupan filter ini.'); return; }
-  const csv=buildTransactionsCsv(rows);
-  const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
-  const url=URL.createObjectURL(blob);
-  const a=document.createElement('a');
-  a.href=url; a.download=`mr-management-${s.activePeriod.start}-${s.activePeriod.end}.csv`;
-  document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
-  s.notify(`${rows.length} baris (${dateLabel(s.activePeriod.start,{day:'numeric',month:'short'})}–${dateLabel(s.activePeriod.end,{day:'numeric',month:'short'})}) berhasil diekspor.`);
+  const typeNames = { all: 'Semua jenis', expense: 'Pengeluaran', income: 'Pemasukan', transfer: 'Transfer', refund: 'Refund' };
+  const filterLabel = `${typeNames[filter.value] || 'Semua'}${query.value.trim() ? ' · "' + query.value.trim() + '"' : ''}`;
+  const periodLabel = `${dateLabel(s.activePeriod.start,{day:'numeric',month:'short'})} – ${dateLabel(s.activePeriod.end)}`;
+  s.open('exportCsv', {
+    periodLabel,
+    filterLabel,
+    count: rows.length,
+    onConfirm: () => {
+      const csv=buildTransactionsCsv(rows);
+      const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement('a');
+      a.href=url; a.download=`mr-management-${s.activePeriod.start}-${s.activePeriod.end}.csv`;
+      document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+      s.notify(`${rows.length} baris (${periodLabel}) berhasil diekspor.`);
+    },
+  });
  } catch(e) {
   s.notify(e.message || 'Ekspor CSV gagal.');
  } finally {
@@ -180,7 +192,7 @@ const goalIcon=g=>g.icon==='Smartphone'?Smartphone:g.icon==='Laptop'?Laptop:Targ
     <template v-else-if="page==='wishlist'">
       <div class="goals-grid">
         <article v-for="(g,i) in s.goals" :key="g.id" class="panel goal-card">
-          <div class="goal-art" :class="[i%2?'art-purple':'art-blue', { 'has-image': !!g.imageUrl }]" :role="g.imageUrl ? 'button' : undefined" :tabindex="g.imageUrl ? 0 : undefined" :aria-label="g.imageUrl ? 'Lihat gambar penuh ' + g.name : undefined" @click="g.imageUrl && s.open('imagePreview', g)" @keydown.enter="g.imageUrl && s.open('imagePreview', g)"><div class="art-orbit"></div><img v-if="g.imageUrl" :src="g.imageUrl" :alt="g.name" class="goal-thumb" loading="lazy" decoding="async"/><component v-else :is="goalIcon(g)" :size="48" :stroke-width="1.4"/></div>
+          <div class="goal-art" :class="[i%2?'art-purple':'art-blue', { 'has-image': !!(g.thumbnailUrl || g.imageUrl) }]" :role="(g.thumbnailUrl || g.imageUrl) ? 'button' : undefined" :tabindex="(g.thumbnailUrl || g.imageUrl) ? 0 : undefined" :aria-label="(g.thumbnailUrl || g.imageUrl) ? 'Lihat gambar penuh ' + g.name : undefined" @click="(g.thumbnailUrl || g.imageUrl) && s.open('imagePreview', g)" @keydown.enter="(g.thumbnailUrl || g.imageUrl) && s.open('imagePreview', g)"><div class="art-orbit"></div><img v-if="g.thumbnailUrl || g.imageUrl" :src="g.thumbnailUrl || g.imageUrl" :alt="g.name" class="goal-thumb" loading="lazy" decoding="async"/><component v-else :is="goalIcon(g)" :size="48" :stroke-width="1.4"/></div>
           <div class="goal-body"><div class="panel-heading"><h2>{{g.name}}</h2><button class="icon-button" aria-label="Ubah wishlist" @click="s.open('goalEdit',g)"><Pencil :size="16"/></button></div>
             <strong class="large-number">{{money(g.target)}}</strong>
             <div class="progress"><i :style="{width:Math.min(100,g.saved/g.target*100)+'%'}"></i></div>
@@ -195,9 +207,9 @@ const goalIcon=g=>g.icon==='Smartphone'?Smartphone:g.icon==='Laptop'?Laptop:Targ
     <template v-else-if="page==='simulator'">
       <div class="split-grid">
         <section class="panel form-panel"><div class="panel-heading"><h2>Simulasi Pembagian</h2><SlidersHorizontal :size="20"/></div>
-          <label>Pendapatan simulasi (Rp)<RupiahInput v-model="simIncome" :min="0" @invalid="invalidSim=$event"/></label>
-          <label v-for="c in categories" :key="c.key"><span class="label-with-dot"><i :style="{background:c.color}"></i>{{c.label}} (Rp)</span><RupiahInput v-model="sim[c.key]" :min="0" @invalid="invalidSim=$event"/></label>
-          <button class="button primary" :disabled="!!invalidSim||simTotal>s.income||simTotal>simIncome||!Number.isSafeInteger(simTotal)||simTotal<0" @click="s.open('apply',{...sim})">Terapkan ke periode <ArrowRight :size="16"/></button>
+          <label>Pendapatan simulasi (Rp)<RupiahInput v-model="simIncome" :min="0" @invalid="setSimInvalid('simIncome', $event)"/></label>
+          <label v-for="c in categories" :key="c.key"><span class="label-with-dot"><i :style="{background:c.color}"></i>{{c.label}} (Rp)</span><RupiahInput v-model="sim[c.key]" :min="0" @invalid="setSimInvalid('sim_'+c.key, $event)"/></label>
+          <button class="button primary" :disabled="!!firstSimInvalid||simTotal>s.income||simTotal>simIncome||!Number.isSafeInteger(simTotal)||simTotal<0" @click="s.open('apply',{...sim})">Terapkan ke periode <ArrowRight :size="16"/></button>
           <p v-if="simTotal>s.income" class="muted">Alokasi melebihi pendapatan aktual periode ini.</p>
         </section>
         <section class="panel form-panel"><div class="section-kicker">HASIL</div><h2>Ringkasan Simulasi</h2>

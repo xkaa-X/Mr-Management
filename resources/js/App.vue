@@ -44,11 +44,13 @@ function keyHandler(e) {
 function outside() { menu.value=''; searchOpen.value=false; }
 watch(()=>route.path,()=>{ menu.value=''; mobileMenu.value=false; searchOpen.value=false; });
 watch(()=>store.theme,v=>{ document.documentElement.dataset.theme=v; },{immediate:true});
+let periodCheckInterval = null;
 function checkPeriodBoundary() {
   if (!store.liveMode || store.remoteStatus !== 'ready' || !store.activePeriod?.end) return;
-  const today = isoToday();
+  if (store.pinnedPeriodId) return;
+  const today = isoToday(store.profile.timezone);
   if (today > store.activePeriod.end || today < store.activePeriod.start) {
-    store.loadLive().catch(() => {});
+    store.loadLive(null).catch(() => {});
   }
 }
 function onVisibility() {
@@ -57,11 +59,13 @@ function onVisibility() {
 onMounted(()=>{
   window.addEventListener('keydown',keyHandler); document.addEventListener('click',outside);
   window.addEventListener('focus',checkPeriodBoundary); document.addEventListener('visibilitychange',onVisibility);
+  periodCheckInterval = setInterval(checkPeriodBoundary, 60000);
   if(store.liveMode) store.loadLive().catch(()=>{});
 });
 onUnmounted(()=>{
   window.removeEventListener('keydown',keyHandler); document.removeEventListener('click',outside);
   window.removeEventListener('focus',checkPeriodBoundary); document.removeEventListener('visibilitychange',onVisibility);
+  clearInterval(periodCheckInterval);
 });
 </script>
 <template>

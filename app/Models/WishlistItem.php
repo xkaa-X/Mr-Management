@@ -15,6 +15,7 @@ class WishlistItem extends Model
         'user_id',
         'name',
         'image_path',
+        'thumbnail_path',
         'icon',
         'target_amount',
         'target_date',

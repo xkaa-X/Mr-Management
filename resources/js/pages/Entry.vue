@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ArrowRight, ArrowLeft, Wallet, CalendarDays, ChartNoAxesCombined, Landmark, PieChart } from 'lucide-vue-next';
 import BrandMark from '../components/BrandMark.vue';
@@ -15,7 +15,9 @@ const step = ref(0);
 const mode = ref('welcome');
 const error = ref('');
 const busy = ref(false);
-const invalidRupiah = ref('');
+const invalidFields = reactive({});
+const firstInvalid = computed(() => Object.values(invalidFields).find(Boolean) || '');
+function setFieldInvalid(key, msg) { if (msg) invalidFields[key] = msg; else delete invalidFields[key]; }
 
 const name = ref('');
 const email = ref('');
@@ -93,8 +95,8 @@ async function authenticate() {
 
 async function nextSetup() {
   if (busy.value) return;
-  if (invalidRupiah.value) {
-    error.value = invalidRupiah.value;
+  if (firstInvalid.value) {
+    error.value = firstInvalid.value;
     return;
   }
   error.value = '';
@@ -200,7 +202,7 @@ async function skipSetup() {
             <label>Tanggal Gajian (1–31)<input v-model.number="payday" type="number" min="1" max="31" required :disabled="busy"/></label>
           </template>
           <p v-if="error" class="form-error" role="alert">{{ error }}</p>
-          <button class="button primary full" :disabled="busy">
+          <button class="button primary full" :disabled="busy || !!firstInvalid">
             {{ busy ? 'Memproses…' : (mode === 'register' ? 'Daftar & Lanjutkan' : 'Masuk') }} <ArrowRight :size="17"/>
           </button>
         </form>
@@ -230,15 +232,15 @@ async function skipSetup() {
             </label>
             <label>Nama Akun<input v-model="account" required placeholder="Contoh: Bank BCA / DANA / PayPal" :disabled="busy"/></label>
             <label>Jenis Akun<select v-model="accountType" :disabled="busy"><option>Bank</option><option>E-wallet</option><option>Cash</option></select></label>
-            <label>Saldo Awal (Rp)<RupiahInput v-model="opening" :min="0" required :disabled="busy" @invalid="invalidRupiah=$event"/></label>
+            <label>Saldo Awal (Rp)<RupiahInput v-model="opening" :min="0" required :disabled="busy" @invalid="setFieldInvalid('opening', $event)"/></label>
           </template>
           <template v-else>
-            <label>Pendapatan Awal Periode Ini (Rp)<RupiahInput v-model="income" :min="0" required :disabled="busy" @invalid="invalidRupiah=$event"/></label>
-            <label v-for="c in categories" :key="c.key">{{ c.label }} (Rp)<RupiahInput v-model="allocation[c.key]" :min="0" required :disabled="busy" @invalid="invalidRupiah=$event"/></label>
+            <label>Pendapatan Awal Periode Ini (Rp)<RupiahInput v-model="income" :min="0" required :disabled="busy" @invalid="setFieldInvalid('income', $event)"/></label>
+            <label v-for="c in categories" :key="c.key">{{ c.label }} (Rp)<RupiahInput v-model="allocation[c.key]" :min="0" required :disabled="busy" @invalid="setFieldInvalid('alloc_'+c.key, $event)"/></label>
             <small class="muted">Total alokasi saat ini: {{ money(Object.values(allocation).reduce((a, b) => a + Number(b || 0), 0)) }}</small>
           </template>
           <p v-if="error" class="form-error" role="alert">{{ error }}</p>
-          <button class="button primary full" :disabled="busy">
+          <button class="button primary full" :disabled="busy || !!firstInvalid">
             {{ busy ? 'Menyimpan…' : (step === 1 ? 'Simpan & Buka Dashboard' : 'Selanjutnya') }} <ArrowRight :size="16"/>
           </button>
         </form>

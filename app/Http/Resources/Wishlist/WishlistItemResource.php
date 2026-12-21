@@ -18,6 +18,9 @@ class WishlistItemResource extends JsonResource
             'name' => $this->name,
             'image_path' => $this->image_path,
             'image_url' => $this->image_path ? '/storage/' . ltrim($this->image_path, '/') : null,
+            'thumbnail_url' => $this->thumbnail_path
+                ? '/storage/' . ltrim($this->thumbnail_path, '/')
+                : ($this->image_path ? '/storage/' . ltrim($this->image_path, '/') : null),
             'icon' => $this->icon,
             'target_amount' => (int) $this->target_amount,
             'saved_amount' => $saved,

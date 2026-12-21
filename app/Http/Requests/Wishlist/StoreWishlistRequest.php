@@ -16,6 +16,7 @@ class StoreWishlistRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'min:1', 'max:150'],
             'image' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'thumbnail' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:512'],
             'icon' => ['nullable', 'string', 'max:50'],
             'target_amount' => ['required', 'integer', 'min:1'],
             'target_date' => ['nullable', 'date_format:Y-m-d'],

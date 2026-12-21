@@ -36,14 +36,19 @@ class WishlistService implements WishlistServiceInterface
     public function createWishlist(int $userId, array $data): WishlistItem
     {
         $imagePath = null;
+        $thumbnailPath = null;
         if (($data['image'] ?? null) instanceof UploadedFile) {
             $imagePath = $this->storeWishlistImage($userId, $data['image']);
+        }
+        if (($data['thumbnail'] ?? null) instanceof UploadedFile) {
+            $thumbnailPath = $this->storeWishlistImage($userId, $data['thumbnail'], 'thumbs');
         }
 
         $item = $this->wishlistRepository->create([
             'user_id' => $userId,
             'name' => $data['name'],
             'image_path' => $imagePath,
+            'thumbnail_path' => $thumbnailPath,
             'icon' => $data['icon'] ?? null,
             'target_amount' => (int) $data['target_amount'],
             'target_date' => $data['target_date'] ?? null,
@@ -76,7 +81,13 @@ class WishlistService implements WishlistServiceInterface
             }
             $data['image_path'] = $this->storeWishlistImage($userId, $data['image']);
         }
-        unset($data['image']);
+        if (($data['thumbnail'] ?? null) instanceof UploadedFile) {
+            if ($item->thumbnail_path) {
+                Storage::disk('public')->delete($item->thumbnail_path);
+            }
+            $data['thumbnail_path'] = $this->storeWishlistImage($userId, $data['thumbnail'], 'thumbs');
+        }
+        unset($data['image'], $data['thumbnail']);
 
         $updated = $this->wishlistRepository->update($item, $data);
         $this->forgetDashboardCache($userId);
@@ -90,16 +101,20 @@ class WishlistService implements WishlistServiceInterface
         if ($item->image_path) {
             Storage::disk('public')->delete($item->image_path);
         }
+        if ($item->thumbnail_path) {
+            Storage::disk('public')->delete($item->thumbnail_path);
+        }
         $this->wishlistRepository->delete($item);
         $this->forgetDashboardCache($userId);
     }
 
-    private function storeWishlistImage(int $userId, UploadedFile $file): string
+    private function storeWishlistImage(int $userId, UploadedFile $file, string $subDir = ''): string
     {
         $ext = strtolower($file->extension() ?: 'jpg');
         $filename = Str::uuid()->toString() . '.' . $ext;
+        $dir = 'wishlists/' . $userId . ($subDir !== '' ? '/' . $subDir : '');
 
-        return $file->storeAs('wishlists/' . $userId, $filename, 'public');
+        return $file->storeAs($dir, $filename, 'public');
     }
 
     public function addContribution(int $userId, int $wishlistId, array $data): WishlistContribution
