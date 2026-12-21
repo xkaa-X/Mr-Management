@@ -17,7 +17,7 @@ watch(()=>s.modal, async value=>{
     transaction:{name:'',type:'expense',status:'confirmed',amount:'',category:'needs',date: s.liveMode && (isoToday()<s.activePeriod.start || isoToday()>s.activePeriod.end) ? s.activePeriod.start : isoToday(),accountId:s.accounts[0]?.id||'',account:s.accounts[0]?.name||'',counterAccountId:s.accounts[1]?.id||'',toAccount:s.accounts[1]?.name||'',originalId:''},
     bill:{name:'',amount:'',category:'needs',due:isoToday(),frequency:'monthly',accountId:s.accounts[0]?.id||'',account:s.accounts[0]?.name||''},
     goal:{name:'',target:'',date:isoToday()}, goalEdit:{...(s.selected||{})},
-    contribution:{amount:''}, account:{name:'',type:'Bank',suffix:'',opening:0},
+    contribution:{amount:'',accountId:s.accounts[0]?.id||'',account:s.accounts[0]?.name||''}, account:{name:'',type:'Bank',suffix:'',opening:0},
     budget:{...s.allocations}, profile:{...s.profile}, apply:{...(s.selected||{})},
   };
   Object.assign(form,defaults[value]||{},value==='transaction' && s.selected ? s.selected : {});
@@ -71,7 +71,8 @@ async function submitForm() {
     else await s.saveGoal(payload);
   } else if(s.modal==='contribution') {
     if(!amount(f.amount)) {error.value='Masukkan nominal kontribusi yang valid.';return;}
-    await s.contribute(s.selected,Number(f.amount));
+    const acc = s.accounts.find(a => a.id === f.accountId || a.name === f.account);
+    await s.contribute(s.selected,{ amount: Number(f.amount), accountId: acc?.id || f.accountId, account: acc?.name || f.account });
   } else if(s.modal==='account') {
     if(s.accounts.some(a=>a.name.toLowerCase()===f.name.trim().toLowerCase())) {error.value='Nama akun sudah digunakan.';return;}
     if(!Number.isSafeInteger(Number(f.opening))||Number(f.opening)<0) {error.value='Saldo awal harus berupa rupiah bulat.';return;}
@@ -151,8 +152,9 @@ function trap(e) {
             <img v-if="form.imagePreview || form.imageUrl" :src="form.imagePreview || form.imageUrl" alt="Preview wishlist" class="goal-preview"/>
           </template>
           <template v-else-if="s.modal==='contribution'">
-            <p class="muted">Tambahkan catatan tabungan untuk {{s.selected?.name}}. Kontribusi tidak dihitung sebagai pengeluaran.</p>
+            <p class="muted">Tambahkan tabungan untuk {{s.selected?.name}}. Otomatis dicatat sebagai pengeluaran kategori Tabungan.</p>
             <label>Nominal kontribusi (Rp)<RupiahInput v-model="form.amount" :min="1" required @invalid="invalidRupiah=$event"/></label>
+            <label v-if="s.accounts.length">Akun sumber dana<select v-model="form.accountId"><option v-for="a in s.accounts" :key="a.id" :value="a.id">{{a.name}} · {{a.type}}{{a.suffix?' •••• '+a.suffix:''}}</option></select></label>
           </template>
           <template v-else-if="s.modal==='account'">
             <label>Nama akun<input v-model="form.name" required placeholder="Contoh: Tunai"/></label>

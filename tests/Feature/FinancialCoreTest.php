@@ -164,6 +164,20 @@ class FinancialCoreTest extends TestCase
             ->assertJsonPath('data.saved_amount', 2000000)
             ->assertJsonPath('data.remaining_amount', 4000000)
             ->assertJsonPath('data.progress_percent', 33.33);
+
+        $savingsCategoryId = BudgetCategory::where('kind', 'savings')->firstOrFail()->id;
+        $this->assertDatabaseHas('transactions', [
+            'user_id' => $this->user->id,
+            'type' => 'expense',
+            'budget_category_id' => $savingsCategoryId,
+            'amount' => 2000000,
+            'description' => 'Tabungan Wishlist: iPhone Baru',
+        ]);
+
+        $this->actingAs($this->user, 'sanctum')
+            ->getJson('/api/dashboard')
+            ->assertStatus(200)
+            ->assertJsonPath('data.summary.total_expenses', 2000000);
     }
 
     public function test_wishlist_image_upload_stores_on_disk_rejects_svg_and_cleans_up(): void

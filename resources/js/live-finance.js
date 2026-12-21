@@ -281,7 +281,16 @@ export const liveActions = {
         }
         return this.mutate(()=>api.updateWishlist(goal.id, body),'Wishlist diperbarui');
     },
-    contribute(goal,amount) { return this.mutate(()=>api.contribute(goal.id,{amount,source:'earmark',contributed_at:isoToday()}),'Kontribusi dicatat'); },
+    contribute(goal, payload) {
+        const amount = typeof payload === 'object' ? Number(payload.amount) : Number(payload);
+        const accountId = typeof payload === 'object' ? (payload.accountId || this.accountId(payload.account)) : this.accounts[0]?.id;
+        return this.mutate(() => api.contribute(goal.id, {
+            amount,
+            ...(accountId ? { financial_account_id: accountId } : {}),
+            source: 'earmark',
+            contributed_at: isoToday(),
+        }), 'Kontribusi tabungan & transaksi dicatat');
+    },
     saveAccount(row) {
         return this.mutate(()=>api.createAccount({ name:row.name,type:row.type.toLowerCase(),masked_number:row.suffix || null,opening_balance:row.opening }),'Akun ditambahkan');
     },

@@ -236,7 +236,7 @@ class AllEndpointsSmokeTest extends TestCase
         $this->withHeaders($headers)->getJson('/api/dashboard?period_id=' . $activePeriodId)
             ->assertStatus(200)
             ->assertJsonPath('data.summary.monthly_income', 10000000)
-            ->assertJsonPath('data.summary.total_expenses', 125000);
+            ->assertJsonPath('data.summary.total_expenses', 1125000);
 
         $this->withHeaders($headers)->getJson('/api/calendar?period_id=' . $activePeriodId)
             ->assertStatus(200)

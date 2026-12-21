@@ -2,7 +2,9 @@
 
 namespace App\Services\Wishlist;
 
+use App\Contracts\Budget\BudgetCategoryRepositoryInterface;
 use App\Contracts\FinancialAccount\FinancialAccountRepositoryInterface;
+use App\Contracts\Transaction\TransactionServiceInterface;
 use App\Contracts\Wishlist\WishlistRepositoryInterface;
 use App\Contracts\Wishlist\WishlistServiceInterface;
 use App\Models\WishlistContribution;
@@ -22,6 +24,8 @@ class WishlistService implements WishlistServiceInterface
     public function __construct(
         private readonly WishlistRepositoryInterface $wishlistRepository,
         private readonly FinancialAccountRepositoryInterface $accountRepository,
+        private readonly BudgetCategoryRepositoryInterface $categoryRepository,
+        private readonly TransactionServiceInterface $transactionService,
     ) {}
 
     public function listWishlists(int $userId): Collection
@@ -103,22 +107,46 @@ class WishlistService implements WishlistServiceInterface
         return DB::transaction(function () use ($userId, $wishlistId, $data): WishlistContribution {
             $item = $this->getWishlist($userId, $wishlistId);
 
+            $accountId = null;
             if (! empty($data['financial_account_id'])) {
                 $account = $this->accountRepository->findForUser($userId, (int) $data['financial_account_id']);
                 if (! $account) {
                     throw new NotFoundHttpException('Akun keuangan tidak ditemukan.');
                 }
+                $accountId = $account->id;
+            } else {
+                $accountId = $this->accountRepository->listForUser($userId, true)->first()?->id;
             }
+
+            $contributedAt = $data['contributed_at'] ?? now()->toDateString();
 
             $contribution = $this->wishlistRepository->addContribution([
                 'user_id' => $userId,
                 'wishlist_item_id' => $item->id,
-                'financial_account_id' => $data['financial_account_id'] ?? null,
+                'financial_account_id' => $accountId,
                 'amount' => (int) $data['amount'],
-                'contributed_at' => $data['contributed_at'] ?? now()->toDateString(),
+                'contributed_at' => $contributedAt,
                 'source' => $data['source'] ?? 'earmark',
                 'note' => $data['note'] ?? null,
             ]);
+
+            if ($accountId !== null) {
+                $savingsCategory = $this->categoryRepository
+                    ->listAvailableForUser($userId)
+                    ->firstWhere('kind', 'savings');
+
+                $this->transactionService->createTransaction($userId, [
+                    'financial_account_id' => $accountId,
+                    'budget_category_id' => $savingsCategory?->id,
+                    'type' => 'expense',
+                    'source' => 'manual',
+                    'status' => 'confirmed',
+                    'amount' => (int) $data['amount'],
+                    'description' => 'Tabungan Wishlist: ' . $item->name,
+                    'notes' => $data['note'] ?? 'Kontribusi tabungan wishlist',
+                    'transaction_at' => $contributedAt,
+                ]);
+            }
 
             $totalSaved = (int) $item->contributions()->sum('amount');
             if ($totalSaved >= $item->target_amount && $item->status === 'active') {

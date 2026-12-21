@@ -157,7 +157,14 @@ export const useFinance = defineStore('finance', {
         },
         updateGoal(goal,data) { Object.assign(goal,{ ...data, ...(data.imagePreview ? { imageUrl: data.imagePreview } : {}) }); this.close(); this.notify('Wishlist diperbarui'); },
         saveGoal(data) { this.goals.push({ ...data, id: id(), saved: 0, imageUrl: data.imagePreview || null, icon: 'Target', contributions: [] }); this.close(); this.notify('Wishlist ditambahkan'); },
-        contribute(goal,amount) { goal.saved += amount; goal.contributions.push({ amount, date: isoToday() }); this.close(); this.notify('Kontribusi tabungan dicatat'); },
+        contribute(goal,payload) {
+            const amount = typeof payload === 'object' ? Number(payload.amount) : Number(payload);
+            const account = (typeof payload === 'object' && payload.account) ? payload.account : (this.accounts[0]?.name || 'Tunai');
+            goal.saved += amount;
+            goal.contributions.push({ amount, date: isoToday() });
+            this.transactions.push({ id: id(), name: 'Tabungan Wishlist: ' + goal.name, amount, type: 'expense', category: 'savings', date: isoToday(), account, status: 'confirmed' });
+            this.close(); this.notify('Kontribusi tabungan & transaksi dicatat');
+        },
         saveAccount(data) { this.accounts.push({ ...data, id: id() }); this.close(); this.notify('Akun ditambahkan'); },
         ...(liveMode ? liveActions : {}),
     },

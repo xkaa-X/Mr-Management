@@ -51,9 +51,14 @@ test('paying a bill creates one expense and repeat payment is ignored',()=>{
   s.payBill(b);s.payBill(b);
   assert.equal(s.transactions.length,before+1);assert.equal(b.status,'paid');
 });
-test('contributions do not create expenses',()=>{
-  const s=fresh(), goal=s.goals[0], saved=goal.saved, expense=s.expense;
-  s.contribute(goal,100000);assert.equal(goal.saved,saved+100000);assert.equal(s.expense,expense);
+test('contributions record a savings expense transaction and update dashboard expense',()=>{
+  const s=fresh(), goal=s.goals[0], saved=goal.saved, expense=s.expense, before=s.transactions.length;
+  s.contribute(goal,{amount:100000,account:'Bank BCA'});
+  assert.equal(goal.saved,saved+100000);
+  assert.equal(s.transactions.length,before+1);
+  assert.equal(s.transactions.at(-1).category,'savings');
+  assert.equal(s.transactions.at(-1).type,'expense');
+  assert.equal(s.expense,expense+100000);
 });
 test('CSV supports quoted fields and detects incomplete headers',()=>{
   const rows=parseCsv('name,amount,type,category,date,account\r\n"Makan, siang",25000,expense,needs,2026-12-01,DANA');
