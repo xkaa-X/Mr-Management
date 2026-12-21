@@ -7,6 +7,15 @@ export const categories = [
     { key: 'reserve', label: 'Dana Cadangan', short: 'Cadangan', color: '#e6a04e', icon: 'Shield' },
 ];
 export const money = n => 'Rp' + new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(Math.round(Number(n) || 0));
+export const formatDots = n => {
+    const digits = String(n ?? '').replace(/\D/g, '');
+    if (!digits) return '';
+    return Number(digits).toLocaleString('id-ID');
+};
+export const parseDots = value => {
+    const digits = String(value ?? '').replace(/\D/g, '');
+    return digits ? Number(digits) : 0;
+};
 export const dateLabel = (value, options = { day: 'numeric', month: 'short', year: 'numeric' }) =>
     value && !Number.isNaN(Date.parse(value)) ? new Intl.DateTimeFormat('id-ID', options).format(new Date(value + 'T12:00:00')) : '—';
 export const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).reduce((a,p) => (a[p.type] = p.value,a), {});

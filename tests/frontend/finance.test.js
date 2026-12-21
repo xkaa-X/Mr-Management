@@ -2,7 +2,7 @@ import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createPinia, setActivePinia } from 'pinia';
 import { useFinance } from '../../resources/js/store.js';
-import { periodFor, money, shiftDate } from '../../resources/js/services/finance.js';
+import { periodFor, money, shiftDate, formatDots, parseDots } from '../../resources/js/services/finance.js';
 import { parseCsv, fingerprint } from '../../resources/js/services/csv.js';
 let store;
 function fresh() { setActivePinia(createPinia()); store=useFinance(); return store; }
@@ -13,7 +13,12 @@ test('payday periods use the last day of short months',()=>{
   assert.deepEqual(periodFor('2026-01-24',25),{start:'2025-12-25',end:'2026-01-24'});
   assert.equal(shiftDate('2028-02-28',1),'2028-02-29');
 });
-test('rupiah is formatted without decimals',()=>assert.equal(money(1234567),'Rp1.234.567'));
+test('rupiah is formatted without decimals',()=>{
+  assert.equal(money(1234567),'Rp1.234.567');
+  assert.equal(formatDots('150000'),'150.000');
+  assert.equal(formatDots('1.500.000'),'1.500.000');
+  assert.equal(parseDots('150.000'),150000);
+});
 test('transfers change account balances without changing income or expense',()=>{
   const s=fresh(), income=s.income, expense=s.expense, balance=s.balance;
   const from=s.accountBalance('Bank BCA'), to=s.accountBalance('DANA');

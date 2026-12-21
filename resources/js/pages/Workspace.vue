@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { House, Heart, PiggyBank, Shield, Plus, CalendarDays, ChevronLeft, ChevronRight, ReceiptText, Wallet, Landmark, Smartphone, Laptop, Target, SlidersHorizontal, CheckCircle2, ArrowRight, ArrowUpRight, Settings, UserRound, Sun, Moon, ChartNoAxesCombined, CircleDollarSign, Banknote, ArrowLeftRight, Search, Pencil } from 'lucide-vue-next';
 import { useFinance } from '../store';
 import { categories, money, dateLabel, isoToday, shiftDate } from '../services/finance';
+import RupiahInput from '../components/RupiahInput.vue';
 const props=defineProps({page:String}), s=useFinance();
 const icons={needs:House,wants:Heart,savings:PiggyBank,reserve:Shield};
 const titles={
@@ -129,8 +130,8 @@ const goalIcon=g=>g.icon==='Smartphone'?Smartphone:g.icon==='Laptop'?Laptop:Targ
     <template v-else-if="page==='simulator'">
       <div class="split-grid">
         <section class="panel form-panel"><div class="panel-heading"><h2>Simulasi Pembagian</h2><SlidersHorizontal :size="20"/></div>
-          <label>Pendapatan simulasi (Rp)<input v-model.number="simIncome" type="number" min="0" step="1"/></label>
-          <label v-for="c in categories" :key="c.key"><span class="label-with-dot"><i :style="{background:c.color}"></i>{{c.label}} (Rp)</span><input v-model.number="sim[c.key]" type="number" min="0" step="1"/></label>
+          <label>Pendapatan simulasi (Rp)<RupiahInput v-model="simIncome" :min="0"/></label>
+          <label v-for="c in categories" :key="c.key"><span class="label-with-dot"><i :style="{background:c.color}"></i>{{c.label}} (Rp)</span><RupiahInput v-model="sim[c.key]" :min="0"/></label>
           <button class="button primary" :disabled="simTotal>s.income||simTotal>simIncome||!Number.isSafeInteger(simTotal)||simTotal<0" @click="s.open('apply',{...sim})">Terapkan ke periode <ArrowRight :size="16"/></button>
           <p v-if="simTotal>s.income" class="muted">Alokasi melebihi pendapatan aktual periode ini.</p>
         </section>

@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ArrowRight, ArrowLeft, Wallet, CalendarDays, ChartNoAxesCombined, Landmark, PieChart } from 'lucide-vue-next';
 import BrandMark from '../components/BrandMark.vue';
+import RupiahInput from '../components/RupiahInput.vue';
 import { useFinance } from '../store';
 import { categories, money, isoToday } from '../services/finance';
 
@@ -207,11 +208,11 @@ async function skipSetup() {
           <template v-if="step === 0">
             <label>Nama Akun<input v-model="account" required placeholder="Contoh: Bank BCA / Tunai" :disabled="busy"/></label>
             <label>Jenis Akun<select v-model="accountType" :disabled="busy"><option>Bank</option><option>E-wallet</option><option>Cash</option></select></label>
-            <label>Saldo Awal (Rp)<input v-model.number="opening" type="number" min="0" step="1" required :disabled="busy"/></label>
+            <label>Saldo Awal (Rp)<RupiahInput v-model="opening" :min="0" required :disabled="busy"/></label>
           </template>
           <template v-else>
-            <label>Pendapatan Awal Periode Ini (Rp)<input v-model.number="income" type="number" min="0" step="1" required :disabled="busy"/></label>
-            <label v-for="c in categories" :key="c.key">{{ c.label }} (Rp)<input v-model.number="allocation[c.key]" type="number" min="0" step="1" required :disabled="busy"/></label>
+            <label>Pendapatan Awal Periode Ini (Rp)<RupiahInput v-model="income" :min="0" required :disabled="busy"/></label>
+            <label v-for="c in categories" :key="c.key">{{ c.label }} (Rp)<RupiahInput v-model="allocation[c.key]" :min="0" required :disabled="busy"/></label>
             <small class="muted">Total alokasi saat ini: {{ money(Object.values(allocation).reduce((a, b) => a + Number(b || 0), 0)) }}</small>
           </template>
           <p v-if="error" class="form-error" role="alert">{{ error }}</p>

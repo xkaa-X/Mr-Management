@@ -4,6 +4,7 @@ import { X, Plus, AlertCircle } from 'lucide-vue-next';
 import { useFinance } from '../store';
 import CsvImport from './CsvImport.vue';
 import LiveCsvImport from './LiveCsvImport.vue';
+import RupiahInput from './RupiahInput.vue';
 import { categories, money, isoToday } from '../services/finance';
 const s=useFinance(), form=reactive({}), error=ref(''), dialog=ref(null), busy=ref(false);
 let previousFocus=null;
@@ -102,7 +103,7 @@ function trap(e) {
           <template v-if="s.modal==='transaction'">
             <label>Jenis transaksi<select v-model="form.type" :disabled="s.liveMode && !!s.selected"><option value="expense">Pengeluaran</option><option value="income">Pemasukan</option><option value="transfer">Transfer antar akun</option><option value="refund">Pengembalian dana</option></select></label>
             <label>Nama transaksi<input v-model="form.name" required maxlength="80" placeholder="Contoh: Makan siang"/></label>
-            <div class="form-row"><label>Nominal (Rp)<input v-model.number="form.amount" type="number" min="1" step="1" required/></label><label>Tanggal<input v-model="form.date" type="date" required/></label></div>
+            <div class="form-row"><label>Nominal (Rp)<RupiahInput v-model="form.amount" :min="1" required/></label><label>Tanggal<input v-model="form.date" type="date" required/></label></div>
             <label>Akun<select v-model="form.account"><option v-for="a in s.accounts" :key="a.id">{{a.name}}</option></select></label>
             <label>Status<select v-model="form.status"><option value="confirmed">Terkonfirmasi</option><option value="pending">Menunggu</option><option value="cancelled">Dibatalkan</option></select></label>
             <label v-if="form.type==='expense'">Kategori<select v-model="form.category"><option v-for="c in categories" :key="c.key" :value="c.key">{{c.label}}</option></select></label>
@@ -111,7 +112,7 @@ function trap(e) {
           </template>
           <template v-else-if="s.modal==='bill'">
             <label>Nama tagihan<input v-model="form.name" required placeholder="Contoh: Internet"/></label>
-            <div class="form-row"><label>Nominal (Rp)<input v-model.number="form.amount" type="number" min="1" step="1" required/></label><label>Jatuh tempo<input v-model="form.due" type="date" required/></label></div>
+            <div class="form-row"><label>Nominal (Rp)<RupiahInput v-model="form.amount" :min="1" required/></label><label>Jatuh tempo<input v-model="form.due" type="date" required/></label></div>
             <label>Kategori<select v-model="form.category"><option v-for="c in categories" :key="c.key" :value="c.key">{{c.label}}</option></select></label>
             <label>Frekuensi<select v-model="form.frequency"><option value="monthly">Bulanan</option><option value="weekly">Mingguan</option></select></label>
             <label>Akun pembayaran<select v-model="form.account"><option v-for="a in s.accounts" :key="a.id">{{a.name}}</option></select></label>
@@ -119,21 +120,21 @@ function trap(e) {
           </template>
           <template v-else-if="s.modal==='goal'||s.modal==='goalEdit'">
             <label>Nama wishlist<input v-model="form.name" required placeholder="Contoh: Laptop baru"/></label>
-            <label>Target (Rp)<input v-model.number="form.target" type="number" min="1" step="1" required/></label>
+            <label>Target (Rp)<RupiahInput v-model="form.target" :min="1" required/></label>
             <label>Target tanggal<input v-model="form.date" type="date" required/></label>
           </template>
           <template v-else-if="s.modal==='contribution'">
             <p class="muted">Tambahkan catatan tabungan untuk {{s.selected?.name}}. Kontribusi tidak dihitung sebagai pengeluaran.</p>
-            <label>Nominal kontribusi (Rp)<input v-model.number="form.amount" type="number" min="1" step="1" required/></label>
+            <label>Nominal kontribusi (Rp)<RupiahInput v-model="form.amount" :min="1" required/></label>
           </template>
           <template v-else-if="s.modal==='account'">
             <label>Nama akun<input v-model="form.name" required placeholder="Contoh: Tunai"/></label>
             <label>Jenis akun<select v-model="form.type"><option>Bank</option><option>E-wallet</option><option>Cash</option></select></label>
-            <div class="form-row"><label>4 digit akhir (opsional)<input v-model="form.suffix" maxlength="4" pattern="[0-9]{4}" inputmode="numeric"/></label><label>Saldo awal (Rp)<input v-model.number="form.opening" type="number" min="0" step="1" required/></label></div>
+            <div class="form-row"><label>4 digit akhir (opsional)<input v-model="form.suffix" maxlength="4" pattern="[0-9]{4}" inputmode="numeric"/></label><label>Saldo awal (Rp)<RupiahInput v-model="form.opening" :min="0" required/></label></div>
           </template>
           <template v-else-if="s.modal==='budget'||s.modal==='apply'">
             <p class="muted">Pendapatan aktual periode ini {{money(s.income)}}.</p>
-            <label v-for="c in categories" :key="c.key">{{c.label}} (Rp)<input v-model.number="form[c.key]" type="number" min="0" step="1" required/></label>
+            <label v-for="c in categories" :key="c.key">{{c.label}} (Rp)<RupiahInput v-model="form[c.key]" :min="0" required/></label>
             <div class="form-summary">Total alokasi <strong>{{money(categories.reduce((a,c)=>a+Number(form[c.key]||0),0))}}</strong></div>
           </template>
           <template v-else-if="s.modal==='profile'">
