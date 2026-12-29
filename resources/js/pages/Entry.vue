@@ -1,10 +1,12 @@
 <script setup>
-import { ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { ArrowRight, ArrowLeft, Wallet, CalendarDays, ChartNoAxesCombined, Landmark, PieChart } from 'lucide-vue-next';
 import BrandMark from '../components/BrandMark.vue';
+import RupiahInput from '../components/RupiahInput.vue';
 import { useFinance } from '../store';
-import { categories, money, isoToday } from '../services/finance';
+import { categories, accountProviders, money, isoToday } from '../services/finance';
+const providerGroups = computed(() => [...new Set(accountProviders.map(p => p.group))]);
 
 const s = useFinance();
 const router = useRouter();
@@ -13,6 +15,9 @@ const step = ref(0);
 const mode = ref('welcome');
 const error = ref('');
 const busy = ref(false);
+const invalidFields = reactive({});
+const firstInvalid = computed(() => Object.values(invalidFields).find(Boolean) || '');
+function setFieldInvalid(key, msg) { if (msg) invalidFields[key] = msg; else delete invalidFields[key]; }
 
 const name = ref('');
 const email = ref('');
@@ -21,7 +26,15 @@ const passwordConfirmation = ref('');
 const payday = ref(25);
 
 const account = ref('Bank BCA');
+const provider = ref('Bank BCA');
 const accountType = ref('Bank');
+function selectOnboardingProvider(event) {
+  const chosen = accountProviders.find(p => p.name === event.target.value);
+  if (!chosen) return;
+  provider.value = chosen.name;
+  accountType.value = chosen.type;
+  account.value = chosen.name;
+}
 const opening = ref(0);
 const income = ref(0);
 const allocation = ref(Object.fromEntries(categories.map(c => [c.key, 0])));
@@ -82,6 +95,10 @@ async function authenticate() {
 
 async function nextSetup() {
   if (busy.value) return;
+  if (firstInvalid.value) {
+    error.value = firstInvalid.value;
+    return;
+  }
   error.value = '';
 
   if (step.value === 0) {
@@ -185,7 +202,7 @@ async function skipSetup() {
             <label>Tanggal Gajian (1–31)<input v-model.number="payday" type="number" min="1" max="31" required :disabled="busy"/></label>
           </template>
           <p v-if="error" class="form-error" role="alert">{{ error }}</p>
-          <button class="button primary full" :disabled="busy">
+          <button class="button primary full" :disabled="busy || !!firstInvalid">
             {{ busy ? 'Memproses…' : (mode === 'register' ? 'Daftar & Lanjutkan' : 'Masuk') }} <ArrowRight :size="17"/>
           </button>
         </form>
@@ -205,17 +222,25 @@ async function skipSetup() {
         <div class="entry-art compact"><component :is="[Landmark, PieChart][step]" :size="38"/></div>
         <form class="entry-form" @submit.prevent="nextSetup">
           <template v-if="step === 0">
-            <label>Nama Akun<input v-model="account" required placeholder="Contoh: Bank BCA / Tunai" :disabled="busy"/></label>
+            <label>Pilih Bank / E-Wallet
+              <select :value="provider" :disabled="busy" @change="selectOnboardingProvider">
+                <option value="">-- Pilih Bank Indonesia, E-Wallet, atau PayPal --</option>
+                <optgroup v-for="grp in providerGroups" :key="grp" :label="grp">
+                  <option v-for="p in accountProviders.filter(x => x.group === grp)" :key="p.name" :value="p.name">{{ p.name }}</option>
+                </optgroup>
+              </select>
+            </label>
+            <label>Nama Akun<input v-model="account" required placeholder="Contoh: Bank BCA / DANA / PayPal" :disabled="busy"/></label>
             <label>Jenis Akun<select v-model="accountType" :disabled="busy"><option>Bank</option><option>E-wallet</option><option>Cash</option></select></label>
-            <label>Saldo Awal (Rp)<input v-model.number="opening" type="number" min="0" step="1" required :disabled="busy"/></label>
+            <label>Saldo Awal (Rp)<RupiahInput v-model="opening" :min="0" required :disabled="busy" @invalid="setFieldInvalid('opening', $event)"/></label>
           </template>
           <template v-else>
-            <label>Pendapatan Awal Periode Ini (Rp)<input v-model.number="income" type="number" min="0" step="1" required :disabled="busy"/></label>
-            <label v-for="c in categories" :key="c.key">{{ c.label }} (Rp)<input v-model.number="allocation[c.key]" type="number" min="0" step="1" required :disabled="busy"/></label>
+            <label>Pendapatan Awal Periode Ini (Rp)<RupiahInput v-model="income" :min="0" required :disabled="busy" @invalid="setFieldInvalid('income', $event)"/></label>
+            <label v-for="c in categories" :key="c.key">{{ c.label }} (Rp)<RupiahInput v-model="allocation[c.key]" :min="0" required :disabled="busy" @invalid="setFieldInvalid('alloc_'+c.key, $event)"/></label>
             <small class="muted">Total alokasi saat ini: {{ money(Object.values(allocation).reduce((a, b) => a + Number(b || 0), 0)) }}</small>
           </template>
           <p v-if="error" class="form-error" role="alert">{{ error }}</p>
-          <button class="button primary full" :disabled="busy">
+          <button class="button primary full" :disabled="busy || !!firstInvalid">
             {{ busy ? 'Menyimpan…' : (step === 1 ? 'Simpan & Buka Dashboard' : 'Selanjutnya') }} <ArrowRight :size="16"/>
           </button>
         </form>

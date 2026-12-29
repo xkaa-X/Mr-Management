@@ -1,11 +1,19 @@
 <script setup>
-import { ref } from 'vue';
+import { onUnmounted, ref } from 'vue';
 import { useFinance } from '../store';
 import { createFinanceApi } from '../services/finance-api.js';
 import { financeRequest } from '../services/finance-transport.js';
 import { money } from '../services/finance.js';
 const s=useFinance(), api=createFinanceApi(financeRequest);
 const file=ref(null), account=ref(''), preview=ref(null), batch=ref(null), busy=ref(false), error=ref('');
+let pollTimer=null;
+onUnmounted(()=>clearTimeout(pollTimer));
+function schedulePoll() {
+    clearTimeout(pollTimer);
+    if(batch.value && ['pending','processing'].includes(batch.value.status)) {
+        pollTimer=setTimeout(()=>check(), 2000);
+    }
+}
 async function choose(event) {
     file.value=event.target.files?.[0] || null; preview.value=null; batch.value=null; error.value='';
     if(!file.value) return;
@@ -24,6 +32,7 @@ async function upload() {
         const form=new FormData(); form.append('file',file.value); form.append('financial_account_id',account.value);
         const result=await api.importCsv(form); batch.value=result.data;
         s.notify('Impor dijadwalkan');
+        schedulePoll();
     } catch(e) { error.value=e.message; }
     finally { busy.value=false; }
 }
@@ -36,6 +45,8 @@ async function check() {
             try { await s.loadLive(); } finally { s.close(); s.notify(count+' transaksi diimpor'); }
         } else if(batch.value.status==='failed') {
             error.value='Impor gagal. Periksa berkas lalu coba kembali.';
+        } else {
+            schedulePoll();
         }
     } catch(e) { error.value=e.message; }
     finally { busy.value=false; }

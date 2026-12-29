@@ -1,23 +1,41 @@
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { House, Heart, PiggyBank, Shield, Plus, CalendarDays, ChevronLeft, ChevronRight, ReceiptText, Wallet, Landmark, Smartphone, Laptop, Target, SlidersHorizontal, CheckCircle2, ArrowRight, ArrowUpRight, Settings, UserRound, Sun, Moon, ChartNoAxesCombined, CircleDollarSign, Banknote, ArrowLeftRight, Search, Pencil } from 'lucide-vue-next';
 import { useFinance } from '../store';
 import { categories, money, dateLabel, isoToday, shiftDate } from '../services/finance';
+import { buildTransactionsCsv } from '../services/csv';
+import RupiahInput from '../components/RupiahInput.vue';
 const props=defineProps({page:String}), s=useFinance();
 const icons={needs:House,wants:Heart,savings:PiggyBank,reserve:Shield};
 const titles={
  budget:['Pembagian Keuangan','Atur alokasi pendapatan sesuai prioritasmu.'],
- calendar:['Financial Calendar','Lihat jadwal tagihan dan aktivitas keuanganmu.'],
+ calendar:['Kalender Keuangan','Lihat jadwal tagihan dan aktivitas keuanganmu.'],
  transactions:['Catatan Transaksi','Pantau setiap pemasukan dan pengeluaranmu.'],
  wishlist:['Wishlist','Pantau tujuan tabungan dan setiap progresnya.'],
- simulator:['Budget Simulator','Coba berbagai skenario tanpa mengubah anggaranmu.'],
- accounts:['My Accounts','Kelola akun dan saldo yang kamu catat secara manual.'],
+ simulator:['Simulator Anggaran','Coba berbagai skenario tanpa mengubah anggaranmu.'],
+ accounts:['Akun Saya','Kelola akun dan saldo yang kamu catat secara manual.'],
  settings:['Pengaturan','Kelola profil dan preferensi tampilan.'],
  reports:['Laporan Keuangan','Jelajahi pengeluaran berdasarkan kategori pada periode ini.'],
 };
 const filter=ref('all'), query=ref('');
-const txs=computed(()=>s.transactions.filter(t=>t.date>=s.activePeriod.start && t.date<=s.activePeriod.end && (filter.value==='all'||t.type===filter.value) && t.name.toLowerCase().includes(query.value.toLowerCase())).sort((a,b)=>b.date.localeCompare(a.date)));
-watch(()=>props.page,()=>{filter.value='all';query.value='';});
+const txs=computed(()=>s.liveMode
+  ? s.transactions
+  : s.transactions.filter(t=>t.date>=s.activePeriod.start && t.date<=s.activePeriod.end && (filter.value==='all'||t.type===filter.value) && t.name.toLowerCase().includes(query.value.toLowerCase())).sort((a,b)=>b.date.localeCompare(a.date)));
+let filterTimer=null;
+function fetchTxPage(page=1) {
+  if(!s.liveMode) return;
+  s.loadTransactionsPage(page,{type:filter.value,search:query.value.trim()}).catch(e=>s.notify(e.message||'Gagal memuat transaksi'));
+}
+watch(filter,()=>{ if(s.liveMode) fetchTxPage(1); });
+watch(query,()=>{
+  if(!s.liveMode) return;
+  clearTimeout(filterTimer);
+  filterTimer=setTimeout(()=>fetchTxPage(1),300);
+});
+watch(()=>props.page,p=>{
+ filter.value='all'; query.value='';
+ if(p==='calendar') refreshCalendarRange();
+},{immediate:true});
 const simIncome=ref(s.income), sim=ref({...s.allocations});
 const simTotal=computed(()=>Object.values(sim.value).reduce((a,b)=>a+Number(b||0),0));
 const month=ref(isoToday().slice(0,7)+'-01'), chosen=ref(isoToday()), view=ref('month');
@@ -34,9 +52,21 @@ const shownDays=computed(()=>{
  const start=shiftDate(chosen.value,-((day+6)%7));
  return Array.from({length:7},(_,i)=>shiftDate(start,i));
 });
+const calendarError=ref('');
+function refreshCalendarRange() {
+ if(!s.liveMode || !shownDays.value.length) return;
+ calendarError.value='';
+ s.loadCalendarRange(shownDays.value[0], shownDays.value[shownDays.value.length-1])
+  .catch(e=>{ calendarError.value=e.message || 'Gagal memuat jadwal kalender.'; });
+}
 function changeMonth(n) {
- if(view.value==='week') {chosen.value=shiftDate(chosen.value,n*7);month.value=chosen.value.slice(0,7)+'-01';return;}
+ if(view.value==='week') {chosen.value=shiftDate(chosen.value,n*7);month.value=chosen.value.slice(0,7)+'-01';refreshCalendarRange();return;}
  const d=new Date(month.value+'T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+n);month.value=d.toISOString().slice(0,10);chosen.value=month.value;
+ refreshCalendarRange();
+}
+function goToday() {
+ const t=isoToday(); chosen.value=t; month.value=t.slice(0,7)+'-01';
+ refreshCalendarRange();
 }
 const events=computed(()=>s.liveMode ? s.remoteEvents.filter(e=>e.date).map(e=>({
  id:e.id,name:e.title,date:e.date,amount:e.amount,kind:e.marker==='actual'?'Actual':'Planned',type:e.type||e.kind,
@@ -45,7 +75,46 @@ const events=computed(()=>s.liveMode ? s.remoteEvents.filter(e=>e.date).map(e=>(
  ...s.bills.filter(b=>b.status==='planned'||b.status==='overdue').map(b=>({id:b.id,name:b.name,date:b.due,amount:b.amount,kind:'Planned',type:'bill'})),
 ]);
 const onDay=d=>events.value.filter(e=>e.date===d);
-const report=computed(()=>categories.map(c=>({...c,amount:s.categorySpend[c.key]})));
+const report=computed(()=>{
+ const base=categories.map(c=>({...c,amount:s.categorySpend[c.key]||0}));
+ if((s.categorySpend.uncategorized||0)>0) base.push({key:'uncategorized',label:'Tanpa Kategori',color:'#8f97b0',amount:s.categorySpend.uncategorized});
+ return base;
+});
+const exporting=ref(false), simInvalidFields=reactive({});
+const firstSimInvalid=computed(()=>Object.values(simInvalidFields).find(Boolean)||'');
+function setSimInvalid(key, msg) { if (msg) simInvalidFields[key]=msg; else delete simInvalidFields[key]; }
+async function exportCsv() {
+ if(exporting.value) return;
+ exporting.value=true;
+ try {
+  const rows = s.liveMode
+    ? await s.exportAllTransactions({ type: filter.value, search: query.value.trim() })
+    : txs.value;
+  if(!rows.length) { s.notify('Tidak ada data transaksi pada cakupan filter ini.'); return; }
+  const typeNames = { all: 'Semua jenis', expense: 'Pengeluaran', income: 'Pemasukan', transfer: 'Transfer', refund: 'Refund' };
+  const filterLabel = `${typeNames[filter.value] || 'Semua'}${query.value.trim() ? ' · "' + query.value.trim() + '"' : ''}`;
+  const periodLabel = `${dateLabel(s.activePeriod.start,{day:'numeric',month:'short'})} – ${dateLabel(s.activePeriod.end)}`;
+  s.open('exportCsv', {
+    periodLabel,
+    filterLabel,
+    count: rows.length,
+    onConfirm: () => {
+      const csv=buildTransactionsCsv(rows);
+      const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement('a');
+      a.href=url; a.download=`mr-management-${s.activePeriod.start}-${s.activePeriod.end}.csv`;
+      document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+      s.notify(`${rows.length} baris (${periodLabel}) berhasil diekspor.`);
+    },
+  });
+ } catch(e) {
+  s.notify(e.message || 'Ekspor CSV gagal.');
+ } finally {
+  exporting.value=false;
+ }
+}
+const billStatusText=b=>b.status==='paid'?'Lunas':b.status==='cancelled'?'Dibatalkan':(b.status==='overdue'||b.due<isoToday())?'Terlambat':'Terencana';
 const donut=computed(()=>{
  let n=0; const total=report.value.reduce((a,c)=>a+Math.max(0,c.amount),0);
  return total ? 'conic-gradient('+report.value.map(c=>{const start=n;n+=Math.max(0,c.amount)/total*100;return c.color+' '+start+'% '+n+'%';}).join(',')+')' : 'var(--line)';
@@ -53,13 +122,16 @@ const donut=computed(()=>{
 const goalIcon=g=>g.icon==='Smartphone'?Smartphone:g.icon==='Laptop'?Laptop:Target;
 </script>
 <template>
-  <div class="workspace">
+  <div class="workspace" :key="page">
     <div class="page-heading">
-      <div><div class="eyebrow"><span class="eyebrow-line"></span> WORKSPACE</div><h1>{{titles[page][0]}}</h1><p>{{titles[page][1]}}</p></div>
+      <div><div class="eyebrow"><span class="eyebrow-line"></span> WORKSPACE</div><h1>{{titles[page]?.[0] || ''}}</h1><p>{{titles[page]?.[1] || ''}}<template v-if="['budget','transactions','calendar','reports'].includes(page)"> · Periode {{dateLabel(s.activePeriod.start,{day:'numeric',month:'short'})}} – {{dateLabel(s.activePeriod.end)}}</template><template v-if="s.liveMode && s.lastSyncedAt"> · Diperbarui {{s.lastSyncedAt}}</template></p></div>
       <div class="heading-actions">
+        <button v-if="s.liveMode && ['budget','transactions','calendar','reports'].includes(page)" class="button secondary" @click="s.loadLive().catch(()=>{})">Muat ulang</button>
         <button v-if="page==='budget'" class="button primary" @click="s.open('budget')"><Pencil :size="17"/> Atur Alokasi</button>
+        <button v-if="page==='transactions'" class="button secondary" :disabled="exporting" @click="exportCsv">{{exporting?'Mengekspor…':'Ekspor CSV'}}</button>
         <button v-if="page==='transactions'" class="button secondary" @click="s.open('import')">Impor CSV</button>
         <button v-if="page==='transactions'" class="button primary"  @click="s.open('transaction')"><Plus :size="18"/> Tambah Transaksi</button>
+        <button v-if="page==='reports'" class="button secondary" :disabled="exporting" @click="exportCsv">{{exporting?'Mengekspor…':'Ekspor CSV'}}</button>
         <button v-if="page==='wishlist'" class="button primary" @click="s.open('goal')"><Plus :size="18"/> Tambah Wishlist</button>
         <button v-if="page==='accounts'" class="button primary" @click="s.open('account')"><Plus :size="18"/> Tambah Akun</button>
         <button v-if="page==='settings'" class="button secondary" @click="s.open('profile')"><Pencil :size="17"/> Ubah Profil</button>
@@ -71,16 +143,16 @@ const goalIcon=g=>g.icon==='Smartphone'?Smartphone:g.icon==='Laptop'?Laptop:Targ
         <article v-for="c in categories" :key="c.key" class="panel allocation-card">
           <span class="category-icon" :style="{color:c.color,background:c.color+'20'}"><component :is="icons[c.key]" :size="23"/></span>
           <h3>{{c.label}}</h3><strong class="large-number">{{money(s.allocations[c.key])}}</strong>
-          <div class="progress"><i :style="{width:Math.min(100,s.allocations[c.key]/(s.allocated||1)*100)+'%',background:c.color}"></i></div>
-          <small class="muted">{{money(s.categorySpend[c.key])}} terpakai</small>
+          <div class="progress"><i :style="{width:Math.min(100,(s.categorySpend[c.key]||0)/(s.allocations[c.key]||1)*100)+'%',background:c.color}"></i></div>
+          <small class="muted">{{money(s.categorySpend[c.key])}} terpakai dari {{money(s.allocations[c.key])}}</small>
         </article>
       </div>
       <section class="panel list-panel">
         <div class="panel-heading"><div><div class="section-kicker">JADWAL</div><h2>Tagihan Rutin</h2></div><button class="button secondary" @click="s.open('bill')"><Plus :size="16"/> Tambah Tagihan</button></div>
         <div v-for="b in [...s.bills].sort((a,b)=>a.due.localeCompare(b.due))" :key="b.id" class="transaction-line">
-          <span class="category-icon blue"><CalendarDays :size="19"/></span><div class="bill-info"><strong>{{b.name}}</strong><small>Jatuh tempo {{dateLabel(b.due)}} · {{money(b.amount)}}</small></div>
-          <span class="status-pill" :class="{paid:b.status==='paid'}">{{b.status==='paid'?'Lunas':b.due<isoToday()?'Terlambat':'Terencana'}}</span>
-          <button v-if="b.status!=='paid'" class="button small secondary" @click="s.open('pay',b)">Catat bayar</button>
+          <span class="category-icon blue"><CalendarDays :size="19"/></span><div class="bill-info"><strong>{{b.name}}</strong><small>Jatuh tempo {{dateLabel(b.due)}} · {{money(b.amount)}}<template v-if="b.transactionId"> · Transaksi #{{b.transactionId}}</template></small></div>
+          <span class="status-pill" :class="{paid:b.status==='paid'}">{{billStatusText(b)}}</span>
+          <button v-if="b.status!=='paid' && b.status!=='cancelled'" class="button small secondary" @click="s.open('pay',b)">Catat bayar</button>
         </div>
       </section>
     </template>
@@ -94,12 +166,18 @@ const goalIcon=g=>g.icon==='Smartphone'?Smartphone:g.icon==='Laptop'?Laptop:Targ
           <strong :class="t.type==='income'||t.type==='refund'?'positive':''">{{t.type==='expense'?'−':t.type==='income'||t.type==='refund'?'+':''}}{{money(t.amount)}}</strong>
         </button>
         <p v-if="!txs.length" class="empty">Tidak ada transaksi untuk filter ini.</p>
+        <div v-if="s.liveMode && s.txMeta.last_page>1" class="pagination-bar">
+          <button class="button small secondary" :disabled="s.txMeta.current_page<=1" @click="fetchTxPage(s.txMeta.current_page-1)">Sebelumnya</button>
+          <span class="muted">Halaman {{s.txMeta.current_page}} dari {{s.txMeta.last_page}} ({{s.txMeta.total}} transaksi)</span>
+          <button class="button small secondary" :disabled="s.txMeta.current_page>=s.txMeta.last_page" @click="fetchTxPage(s.txMeta.current_page+1)">Berikutnya</button>
+        </div>
       </section>
     </template>
     <template v-else-if="page==='calendar'">
       <section class="panel calendar-panel">
-        <div class="panel-heading"><div class="calendar-controls"><button class="icon-button" aria-label="Sebelumnya" @click="changeMonth(-1)"><ChevronLeft :size="19"/></button><h2>{{monthLabel}}</h2><button class="icon-button" aria-label="Berikutnya" @click="changeMonth(1)"><ChevronRight :size="19"/></button></div>
+        <div class="panel-heading"><div class="calendar-controls"><button class="icon-button" aria-label="Sebelumnya" @click="changeMonth(-1)"><ChevronLeft :size="19"/></button><h2>{{monthLabel}}</h2><button class="icon-button" aria-label="Berikutnya" @click="changeMonth(1)"><ChevronRight :size="19"/></button><button class="button small secondary" @click="goToday">Hari ini</button></div>
           <div class="tabs"><button :class="{selected:view==='month'}" @click="view='month'">Bulan</button><button :class="{selected:view==='week'}" @click="view='week'">Minggu</button></div></div>
+        <p v-if="calendarError" class="form-error" role="alert">{{calendarError}} <button class="button small secondary" @click="refreshCalendarRange">Coba lagi</button></p>
         <div class="calendar-grid"><div v-for="d in ['Sen','Sel','Rab','Kam','Jum','Sab','Min']" :key="d" class="day-header">{{d}}</div>
           <button v-for="d in shownDays" :key="d" class="day-cell" :class="{outside:d.slice(0,7)!==month.slice(0,7),chosen:d===chosen}" @click="chosen=d">
             <span>{{Number(d.slice(-2))}}</span><i v-for="e in onDay(d).slice(0,2)" :key="e.id" :class="e.kind==='Planned'?'planned-dot':'actual-dot'"></i>
@@ -107,14 +185,14 @@ const goalIcon=g=>g.icon==='Smartphone'?Smartphone:g.icon==='Laptop'?Laptop:Targ
         </div>
       </section>
       <section class="panel list-panel"><div class="panel-heading"><h2>{{dateLabel(chosen)}}</h2></div>
-        <div v-for="e in onDay(chosen)" :key="e.id" class="transaction-line"><span class="category-icon blue"><CalendarDays :size="19"/></span><div class="bill-info"><strong>{{e.name}}</strong><small>{{e.kind==='Planned'?'Terencana':'Aktual'}}</small></div><strong>{{money(e.amount)}}</strong></div>
+        <div v-for="e in onDay(chosen)" :key="e.id" class="transaction-line"><span class="category-icon blue"><CalendarDays :size="19"/></span><div class="bill-info"><strong>{{e.name}}</strong><small>{{e.kind==='Planned'?'Terencana':'Aktual'}}</small></div><strong v-if="e.amount!==null && e.amount!==undefined">{{money(e.amount)}}</strong></div>
         <p v-if="!onDay(chosen).length" class="empty">Tidak ada aktivitas pada tanggal ini.</p>
       </section>
     </template>
     <template v-else-if="page==='wishlist'">
       <div class="goals-grid">
         <article v-for="(g,i) in s.goals" :key="g.id" class="panel goal-card">
-          <div class="goal-art" :class="i%2?'art-purple':'art-blue'"><div class="art-orbit"></div><component :is="goalIcon(g)" :size="55" :stroke-width="1.4"/></div>
+          <div class="goal-art" :class="[i%2?'art-purple':'art-blue', { 'has-image': !!(g.thumbnailUrl || g.imageUrl) }]" :role="(g.thumbnailUrl || g.imageUrl) ? 'button' : undefined" :tabindex="(g.thumbnailUrl || g.imageUrl) ? 0 : undefined" :aria-label="(g.thumbnailUrl || g.imageUrl) ? 'Lihat gambar penuh ' + g.name : undefined" @click="(g.thumbnailUrl || g.imageUrl) && s.open('imagePreview', g)" @keydown.enter="(g.thumbnailUrl || g.imageUrl) && s.open('imagePreview', g)"><div class="art-orbit"></div><img v-if="g.thumbnailUrl || g.imageUrl" :src="g.thumbnailUrl || g.imageUrl" :alt="g.name" class="goal-thumb" loading="lazy" decoding="async"/><component v-else :is="goalIcon(g)" :size="48" :stroke-width="1.4"/></div>
           <div class="goal-body"><div class="panel-heading"><h2>{{g.name}}</h2><button class="icon-button" aria-label="Ubah wishlist" @click="s.open('goalEdit',g)"><Pencil :size="16"/></button></div>
             <strong class="large-number">{{money(g.target)}}</strong>
             <div class="progress"><i :style="{width:Math.min(100,g.saved/g.target*100)+'%'}"></i></div>
@@ -129,9 +207,9 @@ const goalIcon=g=>g.icon==='Smartphone'?Smartphone:g.icon==='Laptop'?Laptop:Targ
     <template v-else-if="page==='simulator'">
       <div class="split-grid">
         <section class="panel form-panel"><div class="panel-heading"><h2>Simulasi Pembagian</h2><SlidersHorizontal :size="20"/></div>
-          <label>Pendapatan simulasi (Rp)<input v-model.number="simIncome" type="number" min="0" step="1"/></label>
-          <label v-for="c in categories" :key="c.key"><span class="label-with-dot"><i :style="{background:c.color}"></i>{{c.label}} (Rp)</span><input v-model.number="sim[c.key]" type="number" min="0" step="1"/></label>
-          <button class="button primary" :disabled="simTotal>s.income||simTotal>simIncome||!Number.isSafeInteger(simTotal)||simTotal<0" @click="s.open('apply',{...sim})">Terapkan ke periode <ArrowRight :size="16"/></button>
+          <label>Pendapatan simulasi (Rp)<RupiahInput v-model="simIncome" :min="0" @invalid="setSimInvalid('simIncome', $event)"/></label>
+          <label v-for="c in categories" :key="c.key"><span class="label-with-dot"><i :style="{background:c.color}"></i>{{c.label}} (Rp)</span><RupiahInput v-model="sim[c.key]" :min="0" @invalid="setSimInvalid('sim_'+c.key, $event)"/></label>
+          <button class="button primary" :disabled="!!firstSimInvalid||simTotal>s.income||simTotal>simIncome||!Number.isSafeInteger(simTotal)||simTotal<0" @click="s.open('apply',{...sim})">Terapkan ke periode <ArrowRight :size="16"/></button>
           <p v-if="simTotal>s.income" class="muted">Alokasi melebihi pendapatan aktual periode ini.</p>
         </section>
         <section class="panel form-panel"><div class="section-kicker">HASIL</div><h2>Ringkasan Simulasi</h2>

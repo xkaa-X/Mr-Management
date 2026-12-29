@@ -34,7 +34,7 @@ const tick=v=>v===0?'0':(v/1000000).toLocaleString('id-ID',{maximumFractionDigit
         <path :d="area('expense')" fill="url(#expenseFill)"/>
         <path :d="line('income')" fill="none" stroke="#627cf0" stroke-width="2.7" stroke-linecap="round"/>
         <path :d="line('expense')" fill="none" stroke="#a173e4" stroke-width="2.7" stroke-linecap="round"/>
-        <g v-for="(p,i) in points" :key="p.date+i" @mouseenter="hover=i" @mouseleave="hover=null">
+        <g v-for="(p,i) in points" :key="p.date+i" tabindex="0" :aria-label="dateLabel(p.date)+' pemasukan '+money(p.income)+' pengeluaran '+money(p.expense)" @mouseenter="hover=i" @mouseleave="hover=null" @focus="hover=i" @blur="hover=null" @click="hover=hover===i?null:i">
           <text :x="x(i)" y="215" text-anchor="middle" class="chart-label">{{dateLabel(p.date,{day:'numeric',month:'short'})}}</text>
           <line v-if="hover===i" :x1="x(i)" :x2="x(i)" y1="24" y2="190" stroke="#8993b4" stroke-dasharray="4 4"/>
           <circle v-if="hover===i" :cx="x(i)" :cy="y(p.income)" r="4" fill="#627cf0"/>

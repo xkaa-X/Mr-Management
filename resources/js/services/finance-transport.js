@@ -1,3 +1,5 @@
+import { backendUrl } from './backend-url.js';
+
 // A replaceable transport keeps financial operations independent of the hosting environment.
 const TOKEN_KEY = 'mr_management_token';
 
@@ -33,7 +35,7 @@ export async function financeRequest(method, path, { query = {}, body } = {}) {
         }
         return result;
     }
-    const url = new URL(path, globalThis.location.origin);
+    const url = new URL(backendUrl(path));
     for (const [key, value] of Object.entries(query || {})) {
         if (value !== undefined && value !== null && value !== '') url.searchParams.set(key, value);
     }

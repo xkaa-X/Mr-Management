@@ -6,16 +6,16 @@ import BrandMark from './components/BrandMark.vue';
 import FinanceDialog from './components/FinanceDialog.vue';
 import Entry from './pages/Entry.vue';
 import { useFinance } from './store';
-import { money, dateLabel, periodFor, shiftDate } from './services/finance';
+import { money, dateLabel, periodFor, shiftDate, isoToday } from './services/finance';
 const store = useFinance(), route = useRoute(), router = useRouter();
 const nav = [
   { path:'/', label:'Dashboard', icon:LayoutDashboard },
   { path:'/budget', label:'Pembagian Keuangan', icon:PieChart },
-  { path:'/calendar', label:'Financial Calendar', icon:CalendarDays },
+  { path:'/calendar', label:'Kalender Keuangan', icon:CalendarDays },
   { path:'/transactions', label:'Catatan Transaksi', icon:ReceiptText },
   { path:'/wishlist', label:'Wishlist', icon:Heart },
-  { path:'/simulator', label:'Budget Simulator', icon:SlidersHorizontal },
-  { path:'/accounts', label:'My Accounts', icon:WalletCards },
+  { path:'/simulator', label:'Simulator Anggaran', icon:SlidersHorizontal },
+  { path:'/accounts', label:'Akun Saya', icon:WalletCards },
   { path:'/reports', label:'Laporan', icon:ChartNoAxesCombined },
 ];
 const menu = ref(''), mobileMenu = ref(false), search = ref(''), searchOpen = ref(false), searchInput = ref(null);
@@ -44,11 +44,29 @@ function keyHandler(e) {
 function outside() { menu.value=''; searchOpen.value=false; }
 watch(()=>route.path,()=>{ menu.value=''; mobileMenu.value=false; searchOpen.value=false; });
 watch(()=>store.theme,v=>{ document.documentElement.dataset.theme=v; },{immediate:true});
+let periodCheckInterval = null;
+function checkPeriodBoundary() {
+  if (!store.liveMode || store.remoteStatus !== 'ready' || !store.activePeriod?.end) return;
+  if (store.pinnedPeriodId) return;
+  const today = isoToday(store.profile.timezone);
+  if (today > store.activePeriod.end || today < store.activePeriod.start) {
+    store.loadLive(null).catch(() => {});
+  }
+}
+function onVisibility() {
+  if (document.visibilityState === 'visible') checkPeriodBoundary();
+}
 onMounted(()=>{
   window.addEventListener('keydown',keyHandler); document.addEventListener('click',outside);
+  window.addEventListener('focus',checkPeriodBoundary); document.addEventListener('visibilitychange',onVisibility);
+  periodCheckInterval = setInterval(checkPeriodBoundary, 60000);
   if(store.liveMode) store.loadLive().catch(()=>{});
 });
-onUnmounted(()=>{ window.removeEventListener('keydown',keyHandler); document.removeEventListener('click',outside); });
+onUnmounted(()=>{
+  window.removeEventListener('keydown',keyHandler); document.removeEventListener('click',outside);
+  window.removeEventListener('focus',checkPeriodBoundary); document.removeEventListener('visibilitychange',onVisibility);
+  clearInterval(periodCheckInterval);
+});
 </script>
 <template>
   <template v-if="store.liveMode && store.remoteStatus==='unauthenticated'">
@@ -109,7 +127,10 @@ onUnmounted(()=>{ window.removeEventListener('keydown',keyHandler); document.rem
           <button class="top-avatar" aria-label="Buka profil" @click="choose('/settings')">{{store.profile.name.slice(0,1).toUpperCase()}}</button>
         </div>
       </header>
-      <main class="content"><RouterView v-if="!store.liveMode || route.path!=='/welcome'"/><p v-else>Halaman demo tidak tersedia dalam mode API.</p></main>
+      <main class="content">
+        <RouterView v-if="!store.liveMode || route.path!=='/welcome'"/>
+        <p v-else>Halaman demo tidak tersedia dalam mode API.</p>
+      </main>
       <footer class="app-footer">Mr. Management <span>Give Every Rupiah a Purpose.</span></footer>
     </div>
     <nav class="mobile-bottom" aria-label="Navigasi seluler">
